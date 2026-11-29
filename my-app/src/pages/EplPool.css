@@ -93,3 +93,5 @@
 @media (max-width: 760px) { .epl-player-grid { grid-template-columns: 1fr; } }
 .epl-lock { text-align: center; margin: 0 0 10px; color: #ffd37a; font-size: 14px; font-weight: bold; }
 .epl-lock.closed { color: #a99bbd; }
+.epl-combine { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.epl-combine select { padding: 4px 6px !important; font-size: 13px; }

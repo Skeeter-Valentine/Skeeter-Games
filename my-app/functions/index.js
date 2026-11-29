@@ -341,12 +341,22 @@ export const eplJoin = onCall({ region: 'us-central1', maxInstances: 5 }, async 
     if (!owner && (!invite?.exists || invite.get('usedBy'))) throw new HttpsError('permission-denied', 'That invite has already been used or does not exist. Ask for a new one.');
     const token = request.auth.token;
     const name = cleanName(invite?.exists ? invite.get('name') : '') || cleanName(token.name) || (token.email || 'Player').split('@')[0];
+    // Joining with an invite that has no picks while an unused imported one
+    // has this name: take that one's picks (and use it up), so the player
+    // doesn't end up with two entries.
+    const unused = await transaction.get(db.collection('eplInvites').where('usedBy', '==', null));
+    const imported = (invite?.get('weeks') && Object.keys(invite.get('weeks')).length) ? null
+      : unused.docs.find(entry => entry.id !== code && entry.get('weeks') && cleanName(entry.get('name')).toLowerCase() === name.toLowerCase());
     transaction.set(memberRef, { name, email: token.email ?? null, admin: owner || !!invite?.get('admin'), managers: [], joinedAt: FieldValue.serverTimestamp() });
     if (invite?.exists) {
       transaction.update(invite.ref, { usedBy: uid, usedAt: FieldValue.serverTimestamp() });
       // Picks imported from the spreadsheet for this player come with the invite.
       const weeks = invite.get('weeks');
       if (weeks && Object.keys(weeks).length) transaction.set(db.doc(`eplPicks/${uid}`), { weeks, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+    if (imported) {
+      transaction.set(db.doc(`eplPicks/${uid}`), { weeks: imported.get('weeks'), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      transaction.update(imported.ref, { usedBy: uid, usedAt: FieldValue.serverTimestamp(), combined: true });
     }
     return { joined: true };
   });
@@ -415,6 +425,24 @@ export const eplAdmin = onCall({ region: 'us-central1', maxInstances: 5 }, async
     if (!(await target.get()).exists || !(await db.doc(`eplMembers/${manager}`).get()).exists) throw new HttpsError('not-found', 'No such member.');
     await target.update({ managers: action === 'addManager' ? FieldValue.arrayUnion(manager) : FieldValue.arrayRemove(manager) });
     return {};
+  }
+  if (action === 'combine') {
+    // A player who joined with a different invite than their imported one:
+    // move the imported picks onto their entry. Weeks they've already picked
+    // themselves keep their own picks. The invite is then marked used.
+    const inviteRef = db.doc(`eplInvites/${String(request.data.code)}`);
+    const member = String(request.data.uid);
+    const picksRef = db.doc(`eplPicks/${member}`);
+    return db.runTransaction(async transaction => {
+      const [invite, picks, memberSnap] = await Promise.all([inviteRef, picksRef, db.doc(`eplMembers/${member}`)].map(ref => transaction.get(ref)));
+      if (!invite.exists || invite.get('usedBy')) throw new HttpsError('failed-precondition', 'That invite has already been used.');
+      if (!memberSnap.exists) throw new HttpsError('not-found', 'No such member.');
+      const theirs = picks.exists ? picks.get('weeks') ?? {} : {};
+      const weeks = { ...(invite.get('weeks') ?? {}), ...Object.fromEntries(Object.entries(theirs).filter(([, list]) => list.length)) };
+      transaction.set(picksRef, { weeks, updatedAt: FieldValue.serverTimestamp() });
+      transaction.update(inviteRef, { usedBy: member, usedAt: FieldValue.serverTimestamp(), combined: true });
+      return { weeks: Object.keys(weeks).length };
+    });
   }
   if (action === 'deleteInvite') {
     await db.doc(`eplInvites/${String(request.data.code)}`).delete();

@@ -57,7 +57,29 @@ function Import({ onChange }) {
   </section>;
 }
 
-function Invites({ invites, onChange }) {
+// For a player who joined with some other invite: move this invite's
+// imported picks onto their entry. Suggests a member with the same name.
+const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+function Combine({ invite, members, onChange }) {
+  const [status, setStatus] = useState('');
+  const match = members.find(member => sameName(member.name, invite.name));
+  async function combine(member) {
+    if (!member || !window.confirm(`Move ${invite.name}'s imported picks onto ${member.name}'s entry? Weeks ${member.name} has picked themselves keep their own picks, and this invite stops working.`)) return;
+    setStatus('Combining…');
+    try { await poolAdmin('combine', { code: invite.code, uid: member.uid }); setStatus(''); onChange(); }
+    catch (error) { setStatus(friendlyPoolError(error)); }
+  }
+  return <span className="epl-combine">
+    {match && <button type="button" className="epl-primary" onClick={() => combine(match)}>Combine with {match.name} (already joined)</button>}
+    <select value="" aria-label={`Give ${invite.name}'s picks to a member`} onChange={event => combine(members.find(member => member.uid === event.target.value))}>
+      <option value="">{match ? 'Or combine with…' : 'Already joined? Combine with…'}</option>
+      {members.map(member => <option key={member.uid} value={member.uid}>{member.name}</option>)}
+    </select>
+    {status && <small role="status">{status}</small>}
+  </span>;
+}
+
+function Invites({ invites, members, onChange }) {
   const [name, setName] = useState('');
   const [admin, setAdmin] = useState(false);
   const [copied, setCopied] = useState('');
@@ -86,6 +108,7 @@ function Invites({ invites, onChange }) {
       <code>{inviteLink(invite.code)}</code>
       <button type="button" onClick={() => copy(invite.code)}>{copied === invite.code ? 'Copied' : 'Copy link'}</button>
       <button type="button" className="epl-link" onClick={() => poolAdmin('deleteInvite', { code: invite.code }).then(onChange)}>Delete</button>
+      {invite.weeks && <Combine invite={invite} members={members} onChange={onChange} />}
     </li>)}</ul>}
   </section>;
 }
@@ -204,7 +227,7 @@ export default function EplPoolAdmin() {
     <Fixtures season={data.season} onChange={reload} />
     {data.season.fixtures.length > 0 && <Import onChange={reload} />}
     {data.season.fixtures.length > 0 && <EnterPicks members={data.members} invites={data.invites} fixtures={data.season.fixtures} onChange={reload} />}
-    <Invites invites={data.invites} onChange={reload} />
+    <Invites invites={data.invites} members={data.members} onChange={reload} />
     <Members members={data.members} fixtures={data.season.fixtures} me={user.uid} onChange={reload} />
   </>;
   return <main className="epl-page epl-admin">
