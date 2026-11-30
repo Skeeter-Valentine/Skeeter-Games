@@ -45,6 +45,14 @@ export const gameInstructions = {
     'Every puzzle has exactly one solution. Mild and Medium can be solved with the basic rules alone: full numbers, dots with 0 or 2 lines, and never closing a small loop early. Picante sometimes needs a "what if": try a side one way, and if that breaks a rule, it goes the other way.',
     'Daily puzzles reset at midnight UTC and save progress in this browser. Mild is 6 × 6, Medium is 8 × 8 and Picante is 10 × 10. Practice lets you choose a size from 5 × 5 to 10 × 10.',
   ],
+  'skeeter-eater': [
+    'Give every kid an ice cream cone. Each cone sits right beside its kid: above, below, left or right, never diagonally. Every kid gets their own cone, so two kids can never share one.',
+    'Cones never touch each other, not even corner to corner.',
+    'The numbers beside each row and above each column say how many cones go in that line. A number turns green when its line has the right count and pink when it has too many.',
+    'Tap a square to place or remove a cone. Select Mark ×, shift-click, or right-click to note a square that stays empty, and drag to mark several at once. Use arrow keys to move, C for a cone, X to mark and Delete to erase. Undo, Redo and Reset are under the board.',
+    'Every puzzle has exactly one solution. Good first moves: squares with no kid beside them and lines marked 0 stay empty; so do the eight squares around every cone. A hungry kid with only one open square beside them gets their cone there.',
+    'Daily puzzles reset at midnight UTC and save progress in this browser. Mild is 6 × 6, Medium is 8 × 8 and Picante is 10 × 10. Practice lets you choose a size from 6 × 6 to 12 × 12.',
+  ],
   akari: [
     'Place bulbs in white squares to light the entire board. Each bulb shines horizontally and vertically until a black wall blocks it.',
     'No bulb may shine directly on another bulb. Conflicting bulbs are highlighted in red.',

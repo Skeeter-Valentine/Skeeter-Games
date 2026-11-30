@@ -19,6 +19,7 @@ import SkeedleBeadle from './games/skeedle-beadle/SkeedleBeadle';
 import PepperPlacer from './games/pepper-placer/PepperPlacer';
 import Kakurasu from './games/kakurasu/Kakurasu';
 import Slitherlink from './games/slitherlink/Slitherlink';
+import SkeeterEater from './games/skeeter-eater/SkeeterEater';
 import Chess from './games/chess/Chess';
 import { isLaunched } from './utils/launch.js';
 import Seo from './seo/Seo';
@@ -73,6 +74,7 @@ export default function App() {
         {/* Not launched yet (see utils/launch.js): only under npm run dev. */}
         {(isLaunched('slitherlink') || import.meta.env.DEV) && <Route path="/slitherlink" element={<DailyBoundary><Slitherlink /></DailyBoundary>} />}
         {(isLaunched('chess') || import.meta.env.DEV) && <Route path="/chess" element={<DailyBoundary><Chess /></DailyBoundary>} />}
+        {(isLaunched('skeeter-eater') || import.meta.env.DEV) && <Route path="/skeeter-eater" element={<DailyBoundary><SkeeterEater /></DailyBoundary>} />}
         {/* About and Privacy: the page text comes from the SEO guide below (src/pages/info). */}
         <Route path="/about" element={<Navbar />} />
         <Route path="/privacy" element={<Navbar />} />
