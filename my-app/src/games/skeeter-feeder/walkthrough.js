@@ -1,6 +1,6 @@
 import { around, neighbors } from './puzzle.js';
 
-// Steps for the Skeeter Eater "Learn to play" walkthrough: the simplest Tents
+// Steps for the Skeeter Feeder "Learn to play" walkthrough: the simplest Tents
 // logic, one move at a time. Returns [{ action: 'cone' | 'mark', targets,
 // focus, reason, line? }] or null if these moves don't solve the board.
 //  noKid     squares with no kid beside them can't hold a cone
@@ -9,7 +9,7 @@ import { around, neighbors } from './puzzle.js';
 //  aroundCone a cone: the eight squares around it stay empty
 //  lineDone  a row or column with all its cones: the rest stays empty
 //  lineFull  a row or column with exactly as many open squares as cones needed
-export function skeeterEaterWalkthrough(puzzle) {
+export function skeeterFeederWalkthrough(puzzle) {
   const { size, kids, rows, cols } = puzzle;
   const kidSet = new Set(kids), cones = new Set(), marks = new Set();
   const open = id => !kidSet.has(id) && !cones.has(id) && !marks.has(id);

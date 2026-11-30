@@ -1,4 +1,4 @@
-// Drawings for Skeeter Eater: a hungry round-cheeked kid (the "tree") and an
+// Drawings for Skeeter Feeder: a hungry round-cheeked kid (the "tree") and an
 // ice cream cone (the "tent"). The kid's face never changes, so it never
 // hints which cone belongs to which kid.
 

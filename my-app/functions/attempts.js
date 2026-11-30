@@ -1,4 +1,4 @@
-export const games = ['map', '2048', 'akari', 'hashi', 'minesweeper', 'nonograms', 'parshle', 'pipes', 'quordle', 'shikaku', 'skeedle-marathon', 'skeedlemath', 'stitches', 'sudoku', 'word500', 'skeedle-beadle', 'pepper-placer', 'kakurasu', 'slitherlink', 'chess', 'skeeter-eater'];
+export const games = ['map', '2048', 'akari', 'hashi', 'minesweeper', 'nonograms', 'parshle', 'pipes', 'quordle', 'shikaku', 'skeedle-marathon', 'skeedlemath', 'stitches', 'sudoku', 'word500', 'skeedle-beadle', 'pepper-placer', 'kakurasu', 'slitherlink', 'chess', 'skeeter-feeder'];
 
 // Games whose daily leaderboard ranks least help used first (keep in sync
 // with ASSIST_GAMES in src/services/dailyBoard.js): chess wrong moves, 2048

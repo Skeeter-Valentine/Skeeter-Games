@@ -1,6 +1,6 @@
 import { scheduledDifficulty } from '../../utils/dailySchedule.js';
 
-// Skeeter Eater: the Tents puzzle with hungry kids for trees and ice cream
+// Skeeter Feeder: the Tents puzzle with hungry kids for trees and ice cream
 // cones for tents. A puzzle is { size, kids, rows, cols }: kids are cell ids
 // (row * size + column) and rows / cols count the cones in each line.
 //
@@ -10,7 +10,7 @@ import { scheduledDifficulty } from '../../utils/dailySchedule.js';
 
 // Daily board side by spice level: Mild 6, Medium 8, Picante 10.
 export const DAILY_SIZES = [6, 8, 10];
-export const dailyLevel = date => scheduledDifficulty('skeeter-eater', date);
+export const dailyLevel = date => scheduledDifficulty('skeeter-feeder', date);
 export const dailySize = date => DAILY_SIZES[dailyLevel(date) - 1];
 // Board sides offered in practice.
 export const PRACTICE_SIZES = [6, 8, 10, 12];
@@ -188,7 +188,7 @@ const MAX_BRANCHES = [0, 4, 12];
 // Practice boards take their level from their size.
 export const practiceLevel = size => size <= 6 ? 1 : size <= 8 ? 2 : 3;
 export function generatePuzzle(size, seed, level = 2) {
-  if (!PRACTICE_SIZES.includes(size)) throw new RangeError(`Skeeter Eater supports ${PRACTICE_SIZES.join(', ')} cell sides.`);
+  if (!PRACTICE_SIZES.includes(size)) throw new RangeError(`Skeeter Feeder supports ${PRACTICE_SIZES.join(', ')} cell sides.`);
   const rng = seededRandom(seed);
   let fallback = null;
   for (let attempt = 0; attempt < 400; attempt++) {
@@ -200,7 +200,8 @@ export function generatePuzzle(size, seed, level = 2) {
     return puzzle;
   }
   if (fallback) return fallback;
-  throw new Error('Could not build a Skeeter Eater puzzle');
+  throw new Error('Could not build a Skeeter Feeder puzzle');
 }
 
+// The seed keeps the game's first name so its daily boards stay the same.
 export const dailyPuzzle = date => generatePuzzle(dailySize(date), `skeeter-eater-v1:${date}`, dailyLevel(date));

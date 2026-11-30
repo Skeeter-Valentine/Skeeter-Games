@@ -4,6 +4,6 @@
 // To launch one, set it to true and push.
 export const LAUNCHED = {
   slitherlink: true,
-  'skeeter-eater': false,
+  'skeeter-feeder': true,
 };
 export const isLaunched = id => LAUNCHED[id] !== false;

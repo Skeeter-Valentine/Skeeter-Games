@@ -1,16 +1,16 @@
 import { useMemo } from 'react';
 import { WalkthroughPanel, useWalkthrough } from '../../components/Walkthrough';
-import { skeeterEaterWalkthrough } from './walkthrough.js';
+import { skeeterFeederWalkthrough } from './walkthrough.js';
 import { Cone, Kid } from './art.jsx';
 
-// Skeeter Eater "Learn to play": a 5 x 5 board solved with the basic moves.
+// Skeeter Feeder "Learn to play": a 5 x 5 board solved with the basic moves.
 //   . . . . .
 //   K . . K .
 //   . . . . .
 //   K . . . K
 //   . . . K .
 const BOARD = { size: 5, kids: [5, 8, 15, 19, 23], rows: [1, 1, 1, 1, 1], cols: [1, 1, 1, 0, 2] };
-export const SKEETER_EATER_TUTORIAL_KEY = 'skeeter-eater:tutorial-seen';
+export const SKEETER_FEEDER_TUTORIAL_KEY = 'skeeter-feeder:tutorial-seen';
 
 function words(step) {
   switch (step.reason) {
@@ -29,12 +29,12 @@ function words(step) {
   }
 }
 
-export default function SkeeterEaterTutorial({ onDone }) {
-  const steps = useMemo(() => skeeterEaterWalkthrough(BOARD).map(step => ({
+export default function SkeeterFeederTutorial({ onDone }) {
+  const steps = useMemo(() => skeeterFeederWalkthrough(BOARD).map(step => ({
     ...step, ...words(step),
     wrong: step.action === 'cone' ? 'Not that one. Look at the outlined kid or line and its glowing square.' : 'That square isn\'t ruled out yet. Mark the glowing ones.',
   })), []);
-  const walk = useWalkthrough(steps, SKEETER_EATER_TUTORIAL_KEY);
+  const walk = useWalkthrough(steps, SKEETER_FEEDER_TUTORIAL_KEY);
   const cones = new Set(walk.applied.filter(entry => entry.step.action === 'cone').map(entry => entry.id));
   const marks = new Set(walk.applied.filter(entry => entry.step.action === 'mark').map(entry => entry.id));
   const targets = new Set(walk.remaining);
@@ -43,9 +43,9 @@ export default function SkeeterEaterTutorial({ onDone }) {
   const kidSet = new Set(kids);
   const lineFocus = (kind, index) => walk.step?.kind === kind && walk.step?.line === `${kind} ${index + 1}` ? ' wt-focus' : '';
 
-  return <WalkthroughPanel walk={walk} steps={steps} label="Learn to play Skeeter Eater" onExit={() => onDone(null)}
+  return <WalkthroughPanel walk={walk} steps={steps} label="Learn to play Skeeter Feeder" onExit={() => onDone(null)}
     intro={<>
-      <h2>How Skeeter Eater works</h2>
+      <h2>How Skeeter Feeder works</h2>
       <ul>
         <li>Every <strong>kid</strong> gets one <strong>ice cream cone</strong>, right beside them: up, down, left or right. Nobody shares.</li>
         <li>Cones never <strong>touch</strong> each other, not even corner to corner.</li>

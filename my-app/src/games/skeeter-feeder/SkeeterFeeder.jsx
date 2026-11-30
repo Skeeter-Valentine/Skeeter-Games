@@ -5,15 +5,15 @@ import useUndoShortcut from '../../components/useUndoShortcut';
 import { useDailyDate, useArchive, useGauntlet } from '../../components/DailyBoundary';
 import { WalkthroughPrompt, walkthroughSeen } from '../../components/Walkthrough';
 import { useClockRunning } from '../../components/useDailyClock';
-import SkeeterEaterTutorial, { SKEETER_EATER_TUTORIAL_KEY } from './SkeeterEaterTutorial';
+import SkeeterFeederTutorial, { SKEETER_FEEDER_TUTORIAL_KEY } from './SkeeterFeederTutorial';
 import { readLocal, writeLocal } from '../../utils/dailyStats.js';
 import { puzzleSnapshot } from '../../utils/archive.js';
 import { PRACTICE_SIZES, dailyPuzzle, evaluateBoard, generatePuzzle, practiceLevel } from './puzzle.js';
 import { Cone, Kid } from './art.jsx';
-import './SkeeterEater.css';
+import './SkeeterFeeder.css';
 
-export const SKEETER_EATER_TITLE = 'Skeeter Eater';
-const saveKey = (date, archive) => `${archive ? 'archive:v1:' : ''}skeeter-eater-daily-v1:${date}`;
+export const SKEETER_FEEDER_TITLE = 'Skeeter Feeder';
+const saveKey = (date, archive) => `${archive ? 'archive:v1:' : ''}skeeter-feeder-daily-v1:${date}`;
 
 export function restoreProgress(puzzle, saved) {
   const empty = { cones: [], marks: [], seconds: 0, started: false };
@@ -28,7 +28,7 @@ export function restoreProgress(puzzle, saved) {
 }
 
 function newGame(date, mode = 'daily', size = 8, archive = false) {
-  const puzzle = mode === 'daily' ? puzzleSnapshot('skeeter-eater', date, () => dailyPuzzle(date))
+  const puzzle = mode === 'daily' ? puzzleSnapshot('skeeter-feeder', date, () => dailyPuzzle(date))
     : generatePuzzle(size, `practice:${Math.random()}`, practiceLevel(size));
   const progress = restoreProgress(puzzle, mode === 'daily' ? readLocal(saveKey(date, archive), null) : null);
   return { puzzle, mode, ...progress, past: [], future: [] };
@@ -43,7 +43,7 @@ function applyAction(cones, marks, id, action) {
   return [nextCones, nextMarks];
 }
 
-export default function SkeeterEater() {
+export default function SkeeterFeeder() {
   const date = useDailyDate();
   const archive = !!useArchive()?.archive;
   const [game, setGame] = useState(() => newGame(date, 'daily', 8, archive));
@@ -52,7 +52,7 @@ export default function SkeeterEater() {
   // "Learn to play" walkthrough (never inside the Skeeter Gauntlet).
   const inGauntlet = !!useGauntlet();
   const [learning, setLearning] = useState(false);
-  const [seenTutorial, setSeenTutorial] = useState(() => walkthroughSeen(SKEETER_EATER_TUTORIAL_KEY));
+  const [seenTutorial, setSeenTutorial] = useState(() => walkthroughSeen(SKEETER_FEEDER_TUTORIAL_KEY));
   const boardRef = useRef(null);
   const drag = useRef(null); // { action, seen } while marking several squares
   const { puzzle, cones, marks } = game;
@@ -178,8 +178,8 @@ export default function SkeeterEater() {
 
   return <main className="se-page">
     <Navbar />
-    <header className="se-heading"><p className="se-eyebrow">TENTS</p><h1>{SKEETER_EATER_TITLE}</h1><p>Every kid gets a cone. Nobody shares.</p></header>
-    <DailyResults gameId="skeeter-eater" title={SKEETER_EATER_TITLE} daily={game.mode === 'daily'} date={date} finished={won} seconds={game.seconds} started={game.started} onLearn={() => setLearning(true)} />
+    <header className="se-heading"><p className="se-eyebrow">TENTS</p><h1>{SKEETER_FEEDER_TITLE}</h1><p>Every kid gets a cone. Nobody shares.</p></header>
+    <DailyResults gameId="skeeter-feeder" title={SKEETER_FEEDER_TITLE} daily={game.mode === 'daily'} date={date} finished={won} seconds={game.seconds} started={game.started} onLearn={() => setLearning(true)} />
     <div className="se-controls">
       <button aria-pressed={!learning && game.mode === 'daily'} onClick={() => changeMode('daily')}>{archive ? 'Archive puzzle' : 'Daily'}</button>
       <button aria-pressed={!learning && game.mode === 'practice'} onClick={() => changeMode('practice')}>Practice</button>
@@ -191,16 +191,16 @@ export default function SkeeterEater() {
         <button onClick={() => changeMode('practice')}>New puzzle</button>
       </>}
     </div>
-    {!learning && !seenTutorial && !inGauntlet && !won && <WalkthroughPrompt game={SKEETER_EATER_TITLE} seenKey={SKEETER_EATER_TUTORIAL_KEY} onStart={() => setLearning(true)} onDismiss={() => setSeenTutorial(true)} />}
-    {learning ? <SkeeterEaterTutorial onDone={action => {
+    {!learning && !seenTutorial && !inGauntlet && !won && <WalkthroughPrompt game={SKEETER_FEEDER_TITLE} seenKey={SKEETER_FEEDER_TUTORIAL_KEY} onStart={() => setLearning(true)} onDismiss={() => setSeenTutorial(true)} />}
+    {learning ? <SkeeterFeederTutorial onDone={action => {
       setLearning(false); setSeenTutorial(true);
       if (action === 'practice') { setPracticeSize(6); changeMode('practice', 6); }
       if (action === 'daily') changeMode('daily');
     }} /> : <>
     <p className="se-date">{game.mode === 'daily' ? `${date} · ${archive ? 'Archive' : 'Daily'}` : 'Practice'} · {size} × {size}</p>
-    <section className="se-panel" aria-label={`${SKEETER_EATER_TITLE} puzzle`}>
+    <section className="se-panel" aria-label={`${SKEETER_FEEDER_TITLE} puzzle`}>
       <div className="se-progress"><span><strong>{cones.length}</strong> / {kids.length} cones</span><span>{Math.floor(game.seconds / 60)}:{String(game.seconds % 60).padStart(2, '0')}</span></div>
-      <div className="se-board" ref={boardRef} style={{ '--size': size }} aria-label="Skeeter Eater board"
+      <div className="se-board" ref={boardRef} style={{ '--size': size }} aria-label="Skeeter Feeder board"
         onPointerMove={pointerMove} onContextMenu={event => event.preventDefault()}>
         <div className="se-corner" aria-hidden="true" />
         {cols.map((clue, c) => <div key={`c${c}`} className={`se-clue ${colState[c]}`} aria-label={`Column ${c + 1} needs ${clue} cones, ${colState[c]}`}>{clue}</div>)}

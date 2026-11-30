@@ -19,7 +19,7 @@ export function dailyDifficulty(game, date) {
     case 'kakurasu': return scheduledDifficulty('kakurasu', date);
     case 'slitherlink': return scheduledDifficulty('slitherlink', date);
     case 'chess': return scheduledDifficulty('chess', date);
-    case 'skeeter-eater': return scheduledDifficulty('skeeter-eater', date);
+    case 'skeeter-feeder': return scheduledDifficulty('skeeter-feeder', date);
     case 'parshle': {
       const hiddenCount = Array.from({ length: 5 }, (_, row) =>
         hiddenPositions(`parshle:${date}`, row).length).reduce((sum, count) => sum + count, 0);

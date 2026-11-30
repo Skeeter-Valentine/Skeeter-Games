@@ -45,7 +45,7 @@ export const gameInstructions = {
     'Every puzzle has exactly one solution. Mild and Medium can be solved with the basic rules alone: full numbers, dots with 0 or 2 lines, and never closing a small loop early. Picante sometimes needs a "what if": try a side one way, and if that breaks a rule, it goes the other way.',
     'Daily puzzles reset at midnight UTC and save progress in this browser. Mild is 6 × 6, Medium is 8 × 8 and Picante is 10 × 10. Practice lets you choose a size from 5 × 5 to 10 × 10.',
   ],
-  'skeeter-eater': [
+  'skeeter-feeder': [
     'Give every kid an ice cream cone. Each cone sits right beside its kid: above, below, left or right, never diagonally. Every kid gets their own cone, so two kids can never share one.',
     'Cones never touch each other, not even corner to corner.',
     'The numbers beside each row and above each column say how many cones go in that line. A number turns green when its line has the right count and pink when it has too many.',
