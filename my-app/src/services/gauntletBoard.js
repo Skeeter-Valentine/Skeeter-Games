@@ -37,9 +37,12 @@ export function watchPlayer(callback) {
     const user = auth.currentUser;
     const mine = ++latest;
     if (!user || user.isAnonymous) { callback(null); return; }
-    let nickname = null;
-    if (boardEnabled) try { const snapshot = await getDoc(doc(db, 'players', user.uid)); nickname = snapshot.exists() ? snapshot.data().nickname : null; }
-    catch { /* first visit or offline: ask for a nickname */ }
+    // One read per player per page load, shared by every component that
+    // watches the player (each Firestore read costs money past the free quota).
+    if (boardEnabled && !nicknames.has(user.uid)) nicknames.set(user.uid, getDoc(doc(db, 'players', user.uid))
+      .then(snapshot => snapshot.exists() ? snapshot.data().nickname ?? null : null)
+      .catch(() => { nicknames.delete(user.uid); return null; /* first visit or offline: ask for a nickname */ }));
+    const nickname = boardEnabled ? await nicknames.get(user.uid) : null;
     if (mine === latest) callback({ uid: user.uid, nickname, name: user.displayName || '', photo: user.photoURL || '', email: user.email || '' });
   };
   accountListeners.add(update);
@@ -48,6 +51,7 @@ export function watchPlayer(callback) {
 }
 
 const accountListeners = new Set();
+const nicknames = new Map(); // uid -> Promise<nickname | null>
 
 // ----- Sign-in options -----
 // Which buttons the sign-in box shows, from VITE_AUTH_PROVIDERS (comma
@@ -103,14 +107,19 @@ export async function createEmailAccount(email, password) {
 export const sendPasswordReset = email => sendPasswordResetEmail(firebaseServices().auth, email.trim());
 
 // Belt and braces for in-place upgrades of an anonymous account.
-function notifyAccountChange() { accountListeners.forEach(listener => listener()); }
+function notifyAccountChange() { nicknames.clear(); accountListeners.forEach(listener => listener()); }
 export const signOutPlayer = () => signOut(firebaseServices().auth);
 
-export const saveNickname = nickname => call('setNickname', { nickname }, 2);
+export async function saveNickname(nickname) {
+  const result = await call('setNickname', { nickname }, 2);
+  nicknames.clear();
+  return result;
+}
 // { action: 'start' | 'next' | 'finish' | 'reset', day, game?, status?, penalty? }
 export const sendEvent = event => call('gauntletEvent', event);
 // Owner-only player and game statistics (/admin/stats).
-export const readAdminStats = () => call('adminStats', {}, 2);
+// { recount: true } counts everything now instead of using last night's count.
+export const readAdminStats = (options = {}) => call('adminStats', options, options.recount ? 1 : 2);
 
 // This player's server run for a day, if they started one (on any device).
 export async function readMyRun(day, uid) {

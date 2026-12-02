@@ -95,3 +95,11 @@
 .epl-lock.closed { color: #a99bbd; }
 .epl-combine { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .epl-combine select { padding: 4px 6px !important; font-size: 13px; }
+
+/* Pool menu, the same on every pool page. */
+.epl-menu { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; padding: 6px; border: 1px solid #4b3d63; border-radius: 12px; background: #1d1529; }
+.epl-menu a { padding: 8px 14px; border-radius: 8px; color: #f3ecfb; text-decoration: none; font-weight: bold; font-size: 15px; }
+.epl-menu a:hover { background: #2c2240; }
+.epl-menu a.active { background: #d8ff00; color: #1a1325; }
+.epl-menu a:focus-visible { outline: 2px solid #00f0ff; outline-offset: 2px; }
+@media (max-width: 480px) { .epl-menu { gap: 2px; padding: 4px; } .epl-menu a { padding: 7px 9px; font-size: 14px; } }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import EplNav from './EplNav.jsx';
 import { PICKS_PER_WEEK, currentMatchday, friendlyPoolError, loadMembers, loadSeason, matchdays, poolAdmin, teamCounts, watchPoolMember } from '../services/eplPool.js';
 import { WeekPicker } from './EplPool.jsx';
 import './EplPool.css';
@@ -232,7 +233,8 @@ export default function EplPoolAdmin() {
   </>;
   return <main className="epl-page epl-admin">
     <Navbar />
-    <header className="epl-header"><p className="epl-eyebrow">EPL Pool</p><h1>Pool admin</h1><p className="epl-note"><Link to="/eplpool">Back to the pool</Link></p></header>
+    <EplNav user={user} member={member} />
+    <header className="epl-header"><p className="epl-eyebrow">EPL Pool</p><h1>Pool admin</h1></header>
     {body}
   </main>;
 }

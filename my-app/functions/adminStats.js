@@ -100,6 +100,25 @@ export function buildStats({ players = [], attempts = [], runs = [], rates = [],
   };
 }
 
+// The saved (nightly) stats with today's point on the puzzles-per-day chart
+// replaced by a live count. Older days slide off so the chart keeps its length.
+export function withLiveDay(stats, today, plays) {
+  const daily = stats.daily.filter(day => day.date < today);
+  daily.push({ date: today, plays });
+  return { ...stats, daily: daily.slice(-stats.daily.length) };
+}
+
+// Saved stats must fit in one Firestore document (1 MB): drop the least
+// active players without a nickname until the JSON is small enough.
+export function fitStats(stats, maxLength = 900000) {
+  let json = JSON.stringify(stats);
+  while (json.length > maxLength && stats.users.length && !stats.users.at(-1).nickname) {
+    stats = { ...stats, users: stats.users.slice(0, -20) };
+    json = JSON.stringify(stats);
+  }
+  return json;
+}
+
 // puzzleAttempts/{version}_{game}_{date}_{mode}: game ids may contain "_"? No
 // (they use letters, digits and "-"), so the id splits cleanly.
 export function parseAttemptId(id) {

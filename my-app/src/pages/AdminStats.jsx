@@ -104,10 +104,10 @@ export default function AdminStats() {
     if (!firebaseConfigured) return undefined;
     return onAuthStateChanged(firebaseServices().auth, setUser);
   }, []);
-  const load = () => {
+  const load = (recount = false) => {
     setError(''); setStats(null);
     if (mock) { setStats(mockStats()); return; }
-    readAdminStats().then(setStats).catch(failure => setError(`Could not load the statistics. ${friendlyError(failure)} If this is the first time, deploy the functions (firebase deploy --only functions).`));
+    readAdminStats(recount ? { recount: true } : {}).then(setStats).catch(failure => setError(`Could not load the statistics. ${friendlyError(failure)} If this is the first time, deploy the functions (firebase deploy --only functions).`));
   };
   useEffect(() => { if (allowed) load(); }, [allowed]);
 
@@ -130,7 +130,7 @@ export default function AdminStats() {
     <p>This account does not have access.</p>
     <button type="button" onClick={() => signOut(firebaseServices().auth)}>Sign out</button>
   </>;
-  else if (error) body = <><p role="alert">{error}</p><button type="button" onClick={load}>Try again</button></>;
+  else if (error) body = <><p role="alert">{error}</p><button type="button" onClick={() => load()}>Try again</button></>;
   else if (!stats) body = <p role="status">Counting players and puzzles…</p>;
   else {
     const { summary } = stats;
@@ -148,7 +148,9 @@ export default function AdminStats() {
       </section>
 
       <h2>Puzzles played per day</h2>
-      <p className="admin-archive-note">Every daily and archive puzzle started, all players, last 30 days.</p>
+      <p className="admin-archive-note">Every daily and archive puzzle started, all players, last 30 days. Today is live; everything else on this page was counted
+        {stats.computedAt ? ` ${new Date(stats.computedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ' last night'}.{' '}
+        <button type="button" onClick={() => { if (window.confirm('Recount everything now? A full count uses about two days of free database reads.')) load(true); }}>Recount everything now</button></p>
       <DailyChart days={stats.daily} />
 
       <h2>Game popularity</h2>
@@ -207,7 +209,7 @@ export default function AdminStats() {
         </table>
       </div>
       {!users.length && <p>No players match.</p>}
-      <p className="admin-archive-note">Puzzles count each daily or archive puzzle a player starts (practice games aren't recorded). Players who never sign in still get an anonymous ID, so they appear without a nickname; the same person on two devices counts twice. <button type="button" onClick={load}>Refresh</button></p>
+      <p className="admin-archive-note">Puzzles count each daily or archive puzzle a player starts (practice games aren't recorded). Players who never sign in still get an anonymous ID, so they appear without a nickname; the same person on two devices counts twice. <button type="button" onClick={() => load()}>Refresh</button></p>
     </>;
   }
 

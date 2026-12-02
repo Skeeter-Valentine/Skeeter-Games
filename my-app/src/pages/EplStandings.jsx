@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import EplNav from './EplNav.jsx';
 import { friendlyPoolError, loadBoard, watchPoolMember } from '../services/eplPool.js';
 import './EplPool.css';
 
@@ -128,9 +129,6 @@ export default function EplStandings() {
   else if (!board) body = <p className="epl-note">Working out the standings…</p>;
   else if (board.error) body = <p className="epl-error">{board.error}</p>;
   else body = <>
-    <nav className="epl-tabs" aria-label="Standings views">
-      {TABS.map(([id, label]) => <button key={id} type="button" className={tab === id ? 'active' : ''} aria-pressed={tab === id} onClick={() => go(id)}>{label}</button>)}
-    </nav>
     {tab === 'standings' && <Standings board={board} teams={teams} onPlayer={id => go('player', id)} />}
     {tab === 'survivor' && <Survivor board={board} onPlayer={id => go('player', id)} />}
     {tab === 'player' && <PlayerPage board={board} teams={teams} player={player} onPlayer={id => go('player', id)} />}
@@ -138,7 +136,8 @@ export default function EplStandings() {
   </>;
   return <main className="epl-page epl-admin">
     <Navbar />
-    <header className="epl-header"><p className="epl-eyebrow">EPL Pool</p><h1>Standings</h1><p className="epl-note"><Link to="/eplpool">Make picks</Link></p></header>
+    <EplNav user={user} member={member} />
+    <header className="epl-header"><p className="epl-eyebrow">EPL Pool</p><h1>{TABS.find(([id]) => id === tab)[1]}</h1></header>
     {body}
   </main>;
 }

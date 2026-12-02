@@ -52,3 +52,14 @@ test('players, their favourite games and game trends', () => {
   assert.equal(akari.players, 1, 'Ann twice is still one player');
   assert.equal(akari.players7, 1);
 });
+
+test('withLiveDay replaces or appends today and keeps the chart length', async () => {
+  const { withLiveDay, fitStats } = await import('./adminStats.js');
+  const stats = { daily: [{ date: '2026-12-01', plays: 5 }, { date: '2026-12-02', plays: 3 }] };
+  assert.deepEqual(withLiveDay(stats, '2026-12-02', 9).daily, [{ date: '2026-12-01', plays: 5 }, { date: '2026-12-02', plays: 9 }]);
+  assert.deepEqual(withLiveDay(stats, '2026-12-03', 1).daily, [{ date: '2026-12-02', plays: 3 }, { date: '2026-12-03', plays: 1 }]);
+  const big = { users: [{ nickname: 'a', x: 'y'.repeat(50) }, ...Array.from({ length: 100 }, () => ({ nickname: null, x: 'z'.repeat(50) }))] };
+  const json = fitStats(big, 2000);
+  assert.ok(json.length <= 2000);
+  assert.equal(JSON.parse(json).users[0].nickname, 'a');
+});

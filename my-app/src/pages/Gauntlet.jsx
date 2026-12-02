@@ -8,7 +8,8 @@ import { COLORBLIND_GAMES } from '../components/colorblind.js';
 import { gameInstructions } from '../components/gameInstructions.js';
 import { GauntletBoundary } from '../components/DailyBoundary';
 import { forgetLocal, readLocal, writeLocal } from '../utils/dailyStats.js';
-import { puzzleLoggingEnabled, readGameRates } from '../services/puzzleResults.js';
+import { puzzleLoggingEnabled, readDailyRates } from '../services/puzzleResults.js';
+import { dailyDifficulty } from '../utils/dailyDifficulty.js';
 import { publishPar, readGuest, readPar, watchOwner } from '../services/gauntletPar.js';
 import { loadAccountHistory } from '../services/accountHistory.js';
 import { BOARD_SIZE, boardEnabled, boardStanding, friendlyError, readBoard, readMyEntry, readMyRun, saveNickname, sendEvent, signOutPlayer, watchPlayer } from '../services/gauntletBoard.js';
@@ -49,14 +50,33 @@ const statusLabel = { won: 'Solved', lost: 'Lost', 'gave-up': 'Gave up' };
 const ahead = seconds => seconds < 0 ? `${formatClock(-seconds)} ahead of ${PAR_NAME}` : seconds > 0 ? `${formatClock(seconds)} behind ${PAR_NAME}` : `level with ${PAR_NAME}`;
 
 // Average solve time for the current game and spice level: the built-in
-// estimate at once, replaced by the community average when it loads.
+// estimate at once, replaced by the community average when it loads. The
+// community average comes from the game's last few dailies at that level
+// (about a dozen reads), and is kept in this browser for the rest of the day.
+const RECENT_DAILIES = 12, LOOKBACK_DAYS = 60;
+function recentDatesAtLevel(gameId, level, today) {
+  const dates = [];
+  for (let back = 1; back <= LOOKBACK_DAYS && dates.length < RECENT_DAILIES; back++) {
+    const date = addDays(today, -back);
+    if (dailyDifficulty(gameId, date) === level) dates.push(date);
+  }
+  return dates;
+}
 function usePenalty(gameId, level) {
   const [penalty, setPenalty] = useState(null);
   useEffect(() => {
     if (!gameId) return;
     let active = true;
+    const today = new Date().toISOString().slice(0, 10);
+    const cacheKey = `${STORAGE_PREFIX}average:${gameId}:${level}`;
+    const cached = readLocal(cacheKey, null);
+    if (cached?.date === today && cached.penalty) { setPenalty(cached.penalty); return; }
     setPenalty(averageSolveSeconds(gameId, level));
-    if (puzzleLoggingEnabled) readGameRates(gameId).then(docs => { if (active) setPenalty(averageSolveSeconds(gameId, level, docs)); }).catch(() => {});
+    if (puzzleLoggingEnabled) readDailyRates(gameId, recentDatesAtLevel(gameId, level, today)).then(docs => {
+      const next = averageSolveSeconds(gameId, level, docs);
+      writeLocal(cacheKey, { date: today, penalty: next });
+      if (active) setPenalty(next);
+    }).catch(() => {});
     return () => { active = false; };
   }, [gameId, level]);
   return penalty;

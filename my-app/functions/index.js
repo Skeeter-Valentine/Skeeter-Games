@@ -3,11 +3,13 @@ import { getFirestore, FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onMessagePublished } from 'firebase-functions/v2/pubsub';
+import { BRAKE_DOLLARS, BRAKE_TOPIC, shouldBrake } from './billingBrake.js';
 import { games as DAILY_GAMES, validateAttempt, transition } from './attempts.js';
 import { dailyBoardId, dailyBoardSeconds, recentBoardIds } from './dailyBoard.js';
 import { applyEvent, cleanNickname, gauntletDay, gauntletOpensAt, GauntletError, isDay, recordAdvanceRun } from './gauntlet.js';
 import { dailyPeppers, gauntletPeppers, gauntletRunPeppers, pepperWeek } from './peppers.js';
-import { buildStats, parseAttemptId } from './adminStats.js';
+import { buildStats, fitStats, parseAttemptId, withLiveDay } from './adminStats.js';
 import { creatorInvited, featuredCreator, guestFromRun, guestRecord, playerSearch, playerSummary } from './creators.js';
 import { dailyHistoryUpdate, gauntletHistoryUpdate, signedIn } from './history.js';
 import { EplError, FOOTBALL_DATA_URL, SEASON, buildBoard, checkPicks, cleanName, fixtureFromApi, newInviteCode, resolveImport } from './eplPool.js';
@@ -219,13 +221,34 @@ export const findPlayers = onCall({ region: 'us-central1', maxInstances: 5 }, as
 });
 
 // ----- Owner statistics (/admin/stats) -----
-// Reads every player record, puzzle attempt, gauntlet run and puzzle total
-// and summarises them. Only the site owner may call it. Cost grows with the
-// number of attempts (one read each), which is fine at this size.
+// A full count reads every player record, puzzle attempt, gauntlet run and
+// puzzle total (one read each, well over the free daily reads), so it runs
+// once a night and is saved in adminPrivate/stats. Opening the page reads the
+// saved copy plus today's puzzle totals (a few dozen reads) for a live "today"
+// on the puzzles-per-day chart. { recount: true } does a full count now.
+const STATS_DOC = 'adminPrivate/stats';
+async function countAndSaveStats(db) {
+  const stats = await readStats();
+  const computedAt = Date.now();
+  await db.doc(STATS_DOC).set({ json: fitStats(stats), computedAt });
+  return { stats, computedAt };
+}
+async function playsOn(db, date) {
+  const snap = await db.collection('puzzleRates').where('date', '==', date).select('starts').get();
+  return snap.docs.reduce((sum, doc) => sum + (doc.get('starts') || 0), 0);
+}
+
+export const nightlyStats = onSchedule({ schedule: '15 0 * * *', timeZone: 'Etc/UTC', region: 'us-central1', timeoutSeconds: 300, memory: '1GiB' },
+  async () => { await countAndSaveStats(getFirestore()); });
+
 export const adminStats = onCall({ region: 'us-central1', maxInstances: 2, timeoutSeconds: 300, memory: '1GiB' }, async request => {
   if (!request.auth || !OWNER_UIDS.includes(request.auth.uid)) throw new HttpsError('permission-denied', 'Owner only.');
   try {
-    return await readStats();
+    const db = getFirestore();
+    const saved = request.data?.recount ? null : await db.doc(STATS_DOC).get();
+    const { stats, computedAt } = saved?.exists ? { stats: JSON.parse(saved.get('json')), computedAt: saved.get('computedAt') } : await countAndSaveStats(db);
+    const today = new Date().toISOString().slice(0, 10);
+    return { ...withLiveDay(stats, today, await playsOn(db, today)), computedAt };
   } catch (error) {
     // Logged in full, and the reason shown on the stats page.
     console.error('adminStats failed', error);
@@ -514,4 +537,19 @@ export const eplAdmin = onCall({ region: 'us-central1', maxInstances: 5 }, async
     return { picks };
   }
   throw new HttpsError('invalid-argument', 'Unknown pool action.');
+});
+
+// ----- Emergency billing brake (see billingBrake.js) -----
+export const billingBrake = onMessagePublished({ topic: BRAKE_TOPIC, region: 'us-central1' }, async event => {
+  const message = event.data?.message?.json;
+  if (!shouldBrake(message)) return;
+  const projectId = process.env.GCLOUD_PROJECT || JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId;
+  const name = `projects/${projectId}`;
+  // Loaded only here, so the other functions don't depend on it.
+  const { CloudBillingClient } = await import('@google-cloud/billing');
+  const billing = new CloudBillingClient();
+  const [info] = await billing.getProjectBillingInfo({ name });
+  if (!info.billingEnabled) return;
+  console.error(`Billing brake: this month's cost ${message.costAmount} ${message.currencyCode ?? ''} reached $${BRAKE_DOLLARS}. Turning billing off for ${projectId}.`);
+  await billing.updateProjectBillingInfo({ name, projectBillingInfo: { billingAccountName: '' } });
 });

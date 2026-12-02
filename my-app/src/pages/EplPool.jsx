@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import EplNav from './EplNav.jsx';
 import SignInDialog from '../components/SignInDialog';
 import { signOutPlayer } from '../services/gauntletBoard.js';
 import { MAX_PER_TEAM, MIN_PER_TEAM, PICKS_PER_WEEK, currentMatchday, firstKickoff, friendlyPoolError, isLocked, joinPool, loadManagedTeams, loadPicks, loadSeason,
@@ -183,6 +184,7 @@ export default function EplPool() {
 
   return <main className="epl-page">
     <Navbar />
+    <EplNav user={user} member={member} />
     <header className="epl-header">
       <p className="epl-eyebrow">Premier League {SEASON_LABEL}</p>
       <h1>EPL Pool</h1>
@@ -190,9 +192,7 @@ export default function EplPool() {
         ? <select className="epl-team-switch" value={team ?? member.uid} onChange={event => setTeam(event.target.value)} aria-label="Team">
           {teams.map(entry => <option key={entry.uid} value={entry.uid}>{entry.name}{entry.uid === member.uid ? ' (you)' : ''}</option>)}
         </select>
-        : <strong>{member.name}</strong>}
-        {' · '}<Link to="/eplpool/standings">Standings</Link>
-        {(member.admin || member.uid === OWNER_UID) && <> · <Link to="/eplpool/admin">Pool admin</Link></>}</p>}
+        : <strong>{member.name}</strong>}</p>}
     </header>
     {body}
     {member && <p className="epl-note epl-rules">Pick {PICKS_PER_WEEK} teams each game week, each from a different match. All of a week's picks lock when

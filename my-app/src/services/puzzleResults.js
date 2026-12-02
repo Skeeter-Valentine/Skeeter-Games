@@ -1,6 +1,6 @@
 import { signInAnonymously } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { collection, doc, getDocFromServer, getDocsFromServer, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocFromServer, getDocsFromServer, query, where } from 'firebase/firestore';
 import { firebaseConfigured, firebaseServices } from './firebase.js';
 import { readLocal, writeLocal } from '../utils/dailyStats.js';
 
@@ -22,6 +22,15 @@ export async function readGameRates(game) {
   const { db } = firebaseServices();
   const result = await getDocsFromServer(query(collection(db, 'puzzleRates'), where('game', '==', game)));
   return result.docs.map(item => item.data());
+}
+
+// The daily counter documents for one game on the given dates, read by id (one
+// read each; missing days are skipped).
+export async function readDailyRates(game, dates) {
+  if (!puzzleLoggingEnabled) throw new Error('Community results are not enabled');
+  const { db } = firebaseServices();
+  const snapshots = await Promise.all(dates.map(date => getDoc(doc(db, 'puzzleRates', puzzleResultId(game, date, 'daily'))).catch(() => null)));
+  return snapshots.filter(snapshot => snapshot?.exists()).map(snapshot => snapshot.data());
 }
 
 // `extra.assists`: help that counts against the player on the leaderboard

@@ -13,6 +13,8 @@ export default function DailyLeaderboard({ gameId, date, refresh, compact = fals
   const assistLabel = ASSIST_GAMES[gameId];
   useEffect(() => watchPlayer(setPlayer), []);
   useEffect(() => {
+    // Wait until we know who's signed in, so the board is read once, not twice.
+    if (player === undefined) return;
     let active = true;
     // Give a just-finished result a moment to reach the server.
     const timer = setTimeout(() => {
