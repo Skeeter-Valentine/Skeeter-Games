@@ -21,25 +21,32 @@ export const entryAssists = entry => entry.assists ?? entry.mistakes;
 const byAssists = (a, b) => (entryAssists(a) ?? 0) - (entryAssists(b) ?? 0) || a.seconds - b.seconds;
 
 // Top times (players without a nickname are left out) plus, when you're on
-// the board but outside the top, your own entry and place.
-export async function readDailyBoard(game, date, uid) {
-  if (showMockBoard()) return { entries: mockBoard().map((entry, i) => (ASSIST_GAMES[game] ? { ...entry, assists: i % 4 === 3 ? 1 : 0 } : entry)).sort(ASSIST_GAMES[game] ? byAssists : () => 0), mine: null };
-  if (ASSIST_GAMES[game]) {
-    // A day's board is small enough to read whole and rank here.
-    const snapshot = await getDocs(query(entries(game, date), orderBy('seconds'), limit(1000)));
-    const ranked = snapshot.docs.map(item => ({ uid: item.id, ...item.data() })).filter(entry => entry.nickname).sort(byAssists);
-    const list = ranked.slice(0, DAILY_BOARD_SIZE);
-    const index = uid ? ranked.findIndex(entry => entry.uid === uid) : -1;
-    return { entries: list, mine: index >= DAILY_BOARD_SIZE ? { ...ranked[index], rank: index + 1 } : null };
+// the board but outside the top, your own entry and place. Reads only about
+// `size` entries (each entry read costs money past the free quota): games
+// that rank by help used order by the stored `rank` (help, then time).
+const RANK_SCALE = 100000;
+const rankOf = entry => (entryAssists(entry) ?? 0) * RANK_SCALE + entry.seconds;
+export async function readDailyBoard(game, date, uid, size = DAILY_BOARD_SIZE) {
+  if (showMockBoard()) return { entries: mockBoard().map((entry, i) => (ASSIST_GAMES[game] ? { ...entry, assists: i % 4 === 3 ? 1 : 0 } : entry)).sort(ASSIST_GAMES[game] ? byAssists : () => 0).slice(0, size), mine: null };
+  const assist = !!ASSIST_GAMES[game];
+  const key = assist ? 'rank' : 'seconds';
+  const page = size + 10; // room for entries without a nickname
+  const read = async field => (await getDocs(query(entries(game, date), orderBy(field), limit(page)))).docs.map(item => ({ uid: item.id, ...item.data() }));
+  let rows = await read(key);
+  // Entries saved before `rank` was stored don't show up when ordering by it.
+  if (assist && rows.length < page) {
+    const seen = new Set(rows.map(entry => entry.uid));
+    rows = [...rows, ...(await read('seconds')).filter(entry => !seen.has(entry.uid))];
   }
-  const snapshot = await getDocs(query(entries(game, date), orderBy('seconds'), limit(60)));
-  const list = snapshot.docs.map(item => ({ uid: item.id, ...item.data() })).filter(entry => entry.nickname).slice(0, DAILY_BOARD_SIZE);
+  if (assist) rows.sort(byAssists);
+  const list = rows.filter(entry => entry.nickname).slice(0, size);
   let mine = null;
   if (uid && !list.some(entry => entry.uid === uid)) {
     const own = await getDoc(doc(entries(game, date), uid));
     if (own.exists() && own.data().nickname) {
-      const faster = await getCountFromServer(query(entries(game, date), where('seconds', '<', own.data().seconds)));
-      mine = { uid, ...own.data(), rank: faster.data().count + 1 };
+      const value = assist ? own.data().rank ?? rankOf(own.data()) : own.data().seconds;
+      const ahead = await getCountFromServer(query(entries(game, date), where(key, '<', value)));
+      mine = { uid, ...own.data(), rank: ahead.data().count + 1 };
     }
   }
   return { entries: list, mine };

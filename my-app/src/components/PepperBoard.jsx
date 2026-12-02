@@ -33,9 +33,20 @@ function showMock() {
 async function readPepperBoard() {
   if (new URLSearchParams(window.location.search).get('peppers') === 'mock') return mockPepperBoard();
   if (!boardEnabled) return showMock() ? mockPepperBoard() : [];
-  const snapshot = await getDocs(query(collection(firebaseServices().db, 'pepperWeeks', pepperWeek(), 'players'), orderBy('peppers', 'desc'), limit(100)));
-  return snapshot.docs.map(item => ({ uid: item.id, ...item.data() })).filter(entry => entry.nickname && entry.peppers > 0);
+  // The home page shows the top 20, so read a few more than that (players
+  // without a nickname are skipped), and keep the list in this browser for a
+  // few minutes so repeat visits don't read it again.
+  const week = pepperWeek(), cacheKey = 'skeeter:pepper-board';
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+    if (cached?.week === week && Date.now() - cached.at < CACHE_MS) return cached.list;
+  } catch { /* no storage: read below */ }
+  const snapshot = await getDocs(query(collection(firebaseServices().db, 'pepperWeeks', week, 'players'), orderBy('peppers', 'desc'), limit(30)));
+  const list = snapshot.docs.map(item => ({ uid: item.id, ...item.data() })).filter(entry => entry.nickname && entry.peppers > 0);
+  try { localStorage.setItem(cacheKey, JSON.stringify({ week, at: Date.now(), list })); } catch { /* storage full or blocked */ }
+  return list;
 }
+const CACHE_MS = 10 * 60 * 1000;
 
 function Chili() {
   return <svg className="pepper-chili" viewBox="0 0 32 40" aria-hidden="true" focusable="false">

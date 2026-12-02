@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatDuration } from '../utils/dailyStats.js';
-import { ASSIST_GAMES, entryAssists, readDailyBoard } from '../services/dailyBoard.js';
+import { ASSIST_GAMES, DAILY_BOARD_SIZE, entryAssists, readDailyBoard } from '../services/dailyBoard.js';
 import { boardEnabled, watchPlayer } from '../services/gauntletBoard.js';
 import SignInDialog from './SignInDialog';
 import './DailyLeaderboard.css';
@@ -16,13 +16,14 @@ export default function DailyLeaderboard({ gameId, date, refresh, compact = fals
     // Wait until we know who's signed in, so the board is read once, not twice.
     if (player === undefined) return;
     let active = true;
-    // Give a just-finished result a moment to reach the server.
+    // The small board under a result waits for the result to reach the server
+    // (`refresh` changes then) so it's read once, not before and after.
     const timer = setTimeout(() => {
-      readDailyBoard(gameId, date, player?.uid).then(result => { if (active) setBoard(result); })
+      readDailyBoard(gameId, date, player?.uid, compact ? 5 : DAILY_BOARD_SIZE).then(result => { if (active) setBoard(result); })
         .catch(() => { if (active) setBoard({ error: true }); });
-    }, refresh ? 1500 : 0);
+    }, refresh ? 300 : compact ? 4000 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [gameId, date, player?.uid, refresh]);
+  }, [gameId, date, player?.uid, refresh, compact]);
 
   let body;
   if (!board) body = <p className="daily-board-note">Loading…</p>;

@@ -20,6 +20,11 @@ export function dailyBoardSeconds({ date, mode, status, seconds }, firstWin, now
 
 export const dailyBoardId = (game, date) => `${game}_${date}`;
 
+// One sortable number per entry: help used first (hints, undos, wrong moves),
+// then time, so a board can be read in order a page at a time.
+export const RANK_SCALE = 100000;
+export const boardRank = (assists, seconds) => (Number.isInteger(assists) && assists > 0 ? assists : 0) * RANK_SCALE + seconds;
+
 // Board documents a nickname change should rename: today's and yesterday's
 // boards for every game.
 export function recentBoardIds(games, now) {

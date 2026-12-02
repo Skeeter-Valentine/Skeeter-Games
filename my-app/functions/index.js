@@ -6,7 +6,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { BRAKE_DOLLARS, BRAKE_TOPIC, shouldBrake } from './billingBrake.js';
 import { games as DAILY_GAMES, validateAttempt, transition } from './attempts.js';
-import { dailyBoardId, dailyBoardSeconds, recentBoardIds } from './dailyBoard.js';
+import { boardRank, dailyBoardId, dailyBoardSeconds, recentBoardIds } from './dailyBoard.js';
 import { applyEvent, cleanNickname, gauntletDay, gauntletOpensAt, GauntletError, isDay, recordAdvanceRun } from './gauntlet.js';
 import { dailyPeppers, gauntletPeppers, gauntletRunPeppers, pepperWeek } from './peppers.js';
 import { buildStats, fitStats, parseAttemptId, withLiveDay } from './adminStats.js';
@@ -47,7 +47,7 @@ export const recordPuzzleAttempt = onCall({ region: 'us-central1', maxInstances:
     // ...and puts the solve time on that puzzle's fastest-times board.
     const boardSeconds = dailyBoardSeconds(data, change.wins === 1, Date.now());
     if (boardSeconds !== null) transaction.set(db.doc(`dailyBoard/${dailyBoardId(data.game, data.date)}/entries/${request.auth.uid}`), {
-      seconds: boardSeconds, nickname: nickname || null, finishedAt: FieldValue.serverTimestamp(),
+      seconds: boardSeconds, rank: boardRank(data.assists, boardSeconds), nickname: nickname || null, finishedAt: FieldValue.serverTimestamp(),
       ...(Number.isInteger(data.assists) ? { assists: data.assists } : {}),
     });
     transaction.set(attemptRef, { ...change.attempt, updatedAt: FieldValue.serverTimestamp() });
