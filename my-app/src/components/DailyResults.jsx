@@ -52,6 +52,9 @@ function DailySession({ gameId, title, date, daily, finished, won = true, second
   const statsId = archiveStatsId(gameId, archive);
   const [stats, setStats] = useState(() => readDailyStats(statsId));
   const [syncStatus, setSyncStatus] = useState('');
+  // Counts results actually sent this visit (not ones sent on an earlier visit),
+  // so the community numbers are only re-read when they've changed.
+  const [sentCount, setSentCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
   const [clock, setClock] = useState(() => {
@@ -74,7 +77,7 @@ function DailySession({ gameId, title, date, daily, finished, won = true, second
     const sync = () => {
       clearTimeout(retry);
       sendPuzzleResult(gameId, date, archive ? 'archive' : 'daily', finished ? won ? 'won' : 'lost' : 'started', seconds ?? elapsed.current, { assists })
-        .then(sent => { if (active) setSyncStatus(sent ? 'Community result synced.' : 'Saved locally. Community reporting is not enabled yet.'); })
+        .then(sent => { if (active) { setSyncStatus(sent ? 'Community result synced.' : 'Saved locally. Community reporting is not enabled yet.'); if (sent === true) setSentCount(count => count + 1); } })
         .catch(() => { if (active) { setSyncStatus('Saved locally. Community sync pending.'); retry = setTimeout(sync, 30000); } });
     };
     sync(); window.addEventListener('online', sync);
@@ -159,7 +162,7 @@ function DailySession({ gameId, title, date, daily, finished, won = true, second
             [summary.averageTime === null ? '—' : formatDuration(summary.averageTime), 'Average solve']].map(([value, label]) =>
             <div key={label}><strong>{value}</strong><span>{label}</span></div>)}
         </div>
-        <PuzzleRate gameId={gameId} date={date} mode={archive ? 'archive' : 'daily'} refresh={syncStatus} />
+        <PuzzleRate gameId={gameId} date={date} mode={archive ? 'archive' : 'daily'} refresh={sentCount} />
         {showBoard && result && <DailyLeaderboard gameId={gameId} date={date} refresh={syncStatus} compact />}
         {legacyStats?.played > 0 && <details className="daily-results-legacy"><summary>Legacy local statistics</summary>
           <p>{legacyStats.played} games in the original statistics. These totals may include replays or practice and are kept separate from dated daily results.</p>

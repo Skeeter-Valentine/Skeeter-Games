@@ -35,26 +35,55 @@ function Fixtures({ season, onChange }) {
   </section>;
 }
 
-function Import({ onChange }) {
+function Import({ onChange, fixtures }) {
   const [status, setStatus] = useState(null);
-  async function upload(file) {
-    if (!file) return;
+  // A spreadsheet is read in the browser and shown first; Import sends it.
+  const [preview, setPreview] = useState(null);
+  async function send(players, fixed = []) {
+    setPreview(null);
     setStatus({ text: 'Importing…' });
     try {
-      const data = JSON.parse(await file.text());
-      const result = await poolAdmin('importPlayers', { players: data.players });
-      setStatus({ text: `Imported: ${result.updated} updated, ${result.created} new invites.`, problems: result.problems });
+      const result = await poolAdmin('importPlayers', { players });
+      setStatus({ text: `Imported: ${result.updated} updated, ${result.created} new invites.`, problems: result.problems, fixed });
       onChange();
-    } catch (error) { setStatus({ text: error instanceof SyntaxError ? "That file isn't a pool import file." : friendlyPoolError(error) }); }
+    } catch (error) { setStatus({ text: friendlyPoolError(error) }); }
+  }
+  async function choose(input) {
+    const file = input.files[0];
+    input.value = ''; // so choosing the same file again still loads it
+    if (!file) return;
+    setStatus(null); setPreview(null);
+    if (/\.xlsx$/i.test(file.name)) {
+      try {
+        const { readXlsx } = await import('../utils/xlsx.js');
+        const { fixTeamNames, playersFromSheets } = await import('./eplSpreadsheet.js');
+        const found = playersFromSheets(await readXlsx(await file.arrayBuffer()));
+        if (!found.length) { setStatus({ text: 'No player sheets found in that spreadsheet (each needs MATCHDAY in column B and picks in D, F and H).' }); return; }
+        const { players, fixed } = fixTeamNames(found, fixtures);
+        const weeks = players.flatMap(player => Object.keys(player.weeks).map(Number));
+        setPreview({ file: file.name, players, fixed, lastWeek: Math.max(...weeks), picks: players.reduce((sum, player) => sum + Object.values(player.weeks).flat().length, 0) });
+      } catch { setStatus({ text: "That spreadsheet couldn't be read. Save it as an Excel workbook (.xlsx) and try again." }); }
+      return;
+    }
+    try { send(JSON.parse(await file.text()).players); }
+    catch { setStatus({ text: "That file isn't a pool spreadsheet or import file." }); }
   }
   return <section className="epl-card epl-admin-section">
     <h2>Import picks</h2>
-    <p className="epl-note">Load players and their picks from an import file (made from the pool spreadsheet). Each player who isn't a member yet gets an invite
-      that brings their picks with it. Importing again updates the same players.</p>
-    <input type="file" accept=".json,application/json" onChange={event => upload(event.target.files[0])} />
+    <p className="epl-note">Load players and their picks from the pool spreadsheet (.xlsx, one sheet per player) or an import file. Each player who isn't a member yet
+      gets an invite that brings their picks with it. Importing again updates the same players.</p>
+    <input type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => choose(event.target)} />
+    {preview && <div className="epl-import-preview">
+      <p className="epl-note"><strong>{preview.file}</strong>: {preview.players.length} players, {preview.picks} picks, through game week {preview.lastWeek}.</p>
+      {preview.fixed.length > 0 && <details><summary>{preview.fixed.length} team names with typos were matched</summary>
+        <ul className="epl-problems">{preview.fixed.map(note => <li key={note}>{note}</li>)}</ul></details>}
+      <p><button type="button" onClick={() => send(preview.players, preview.fixed)}>Import</button> <button type="button" onClick={() => setPreview(null)}>Cancel</button></p>
+    </div>}
     {status && <p className="epl-note" role="status">{status.text}</p>}
     {status?.problems?.length > 0 && <details open><summary>{status.problems.length} picks need a look</summary>
       <ul className="epl-problems">{status.problems.map(problem => <li key={problem}>{problem}</li>)}</ul></details>}
+    {status?.fixed?.length > 0 && <details><summary>{status.fixed.length} team names with typos were matched</summary>
+      <ul className="epl-problems">{status.fixed.map(note => <li key={note}>{note}</li>)}</ul></details>}
   </section>;
 }
 
@@ -226,7 +255,7 @@ export default function EplPoolAdmin() {
   else if (data.error) body = <p className="epl-error">{data.error}</p>;
   else body = <>
     <Fixtures season={data.season} onChange={reload} />
-    {data.season.fixtures.length > 0 && <Import onChange={reload} />}
+    {data.season.fixtures.length > 0 && <Import onChange={reload} fixtures={data.season.fixtures} />}
     {data.season.fixtures.length > 0 && <EnterPicks members={data.members} invites={data.invites} fixtures={data.season.fixtures} onChange={reload} />}
     <Invites invites={data.invites} members={data.members} onChange={reload} />
     <Members members={data.members} fixtures={data.season.fixtures} me={user.uid} onChange={reload} />

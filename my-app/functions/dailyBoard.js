@@ -32,3 +32,27 @@ export function recentBoardIds(games, now) {
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY).toISOString().slice(0, 10);
   return games.flatMap(game => [dailyBoardId(game, today), dailyBoardId(game, yesterday)]);
 }
+
+// Each board document (dailyBoard/{game}_{date}) keeps its top entries in
+// `top`, so showing a leaderboard is one read instead of one per entry. Only
+// players with a nickname are listed. Entries: { uid, nickname, seconds,
+// assists? }.
+export const TOP_SIZE = 25;
+const topKey = (entry, assist) => assist ? boardRank(entry.assists, entry.seconds) : entry.seconds;
+export function withTopEntry(top, entry, assist, size = TOP_SIZE) {
+  const list = (top || []).filter(item => item.uid !== entry.uid);
+  if (entry.nickname) list.push(entry);
+  list.sort((a, b) => topKey(a, assist) - topKey(b, assist) || (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0));
+  return list.slice(0, size);
+}
+
+// The `top` entry for a board entry document's data.
+export function topEntry(uid, data) {
+  const assists = Number.isInteger(data.assists) ? data.assists : Number.isInteger(data.mistakes) ? data.mistakes : undefined;
+  return { uid, nickname: data.nickname || null, seconds: data.seconds, ...(assists === undefined ? {} : { assists }) };
+}
+
+// A board's first `top`, built from entries saved before boards kept one.
+export function seedTop(entries, assist, size = TOP_SIZE) {
+  return entries.reduce((top, { uid, data }) => withTopEntry(top, topEntry(uid, data), assist, size), []);
+}

@@ -28,6 +28,21 @@ service cloud.firestore {
     // and setNickname Cloud Functions (which time the runs); players can only
     // read their own run and nickname, and everyone can read the board.
     // Fastest times for each game's daily puzzle, written by the functions.
+    // Board and pepper-week documents hold saved top lists (server-written).
+    match /dailyBoard/{boardId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /pepperWeeks/{week} {
+      allow read: if true;
+      allow write: if false;
+    }
+    // Summaries visitors read in one go; the custom gauntlet list is rewritten
+    // by the owner's browser after each save.
+    match /siteSummary/{summaryId} {
+      allow read: if true;
+      allow write: if isOwner() && summaryId == 'customGauntlets';
+    }
     match /dailyBoard/{boardId}/entries/{userId} {
       allow read: if true;
       allow write: if false;

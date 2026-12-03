@@ -30,6 +30,17 @@ export async function readDailyBoard(game, date, uid, size = DAILY_BOARD_SIZE) {
   if (showMockBoard()) return { entries: mockBoard().map((entry, i) => (ASSIST_GAMES[game] ? { ...entry, assists: i % 4 === 3 ? 1 : 0 } : entry)).sort(ASSIST_GAMES[game] ? byAssists : () => 0).slice(0, size), mine: null };
   const assist = !!ASSIST_GAMES[game];
   const key = assist ? 'rank' : 'seconds';
+  // Boards keep their top entries on the board document (one read; see
+  // functions/dailyBoard.js). Older boards without that list are read below.
+  const board = await getDoc(doc(firebaseServices().db, 'dailyBoard', `${game}_${date}`));
+  const top = board.exists() ? board.data().top : null;
+  if (Array.isArray(top)) {
+    let mine = null;
+    // A shorter list holds everyone with a nickname, so you're only off it
+    // when it's full.
+    if (uid && top.length >= TOP_LIST_SIZE && !top.some(entry => entry.uid === uid)) mine = await ownPlace(game, date, uid, key, assist);
+    return { entries: top.slice(0, size), mine: top.slice(0, size).some(entry => entry.uid === uid) ? null : mine ?? placeIn(top, uid, size) };
+  }
   const page = size + 10; // room for entries without a nickname
   const read = async field => (await getDocs(query(entries(game, date), orderBy(field), limit(page)))).docs.map(item => ({ uid: item.id, ...item.data() }));
   let rows = await read(key);
@@ -40,14 +51,24 @@ export async function readDailyBoard(game, date, uid, size = DAILY_BOARD_SIZE) {
   }
   if (assist) rows.sort(byAssists);
   const list = rows.filter(entry => entry.nickname).slice(0, size);
-  let mine = null;
-  if (uid && !list.some(entry => entry.uid === uid)) {
-    const own = await getDoc(doc(entries(game, date), uid));
-    if (own.exists() && own.data().nickname) {
-      const value = assist ? own.data().rank ?? rankOf(own.data()) : own.data().seconds;
-      const ahead = await getCountFromServer(query(entries(game, date), where(key, '<', value)));
-      mine = { uid, ...own.data(), rank: ahead.data().count + 1 };
-    }
-  }
+  const mine = uid && !list.some(entry => entry.uid === uid) ? await ownPlace(game, date, uid, key, assist) : null;
   return { entries: list, mine };
+}
+
+// The top list's length on board documents (functions/dailyBoard.js TOP_SIZE).
+const TOP_LIST_SIZE = 25;
+
+// Your entry and place when you're on the saved top list but past what's shown.
+function placeIn(top, uid, size) {
+  const index = uid ? top.findIndex(entry => entry.uid === uid) : -1;
+  return index >= size ? { ...top[index], rank: index + 1 } : null;
+}
+
+// Your own entry and place on the board (two reads).
+async function ownPlace(game, date, uid, key, assist) {
+  const own = await getDoc(doc(entries(game, date), uid));
+  if (!own.exists() || !own.data().nickname) return null;
+  const value = assist ? own.data().rank ?? rankOf(own.data()) : own.data().seconds;
+  const ahead = await getCountFromServer(query(entries(game, date), where(key, '<', value)));
+  return { uid, ...own.data(), rank: ahead.data().count + 1 };
 }

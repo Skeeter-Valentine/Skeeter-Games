@@ -9,7 +9,7 @@ export default function PuzzleRate({ gameId, date, mode, refresh }) {
     if (!puzzleLoggingEnabled) return;
     let active = true;
     setResult(null);
-    readPuzzleRate(gameId, date, mode).then(value => {
+    readPuzzleRate(gameId, date, mode, { fresh: !!refresh }).then(value => {
       if (active) setResult({ counts: resultSummary(value) });
     }).catch(() => { if (active) setResult({ error: true }); });
     return () => { active = false; };

@@ -5,8 +5,8 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { BRAKE_DOLLARS, BRAKE_TOPIC, shouldBrake } from './billingBrake.js';
-import { games as DAILY_GAMES, validateAttempt, transition } from './attempts.js';
-import { boardRank, dailyBoardId, dailyBoardSeconds, recentBoardIds } from './dailyBoard.js';
+import { ASSIST_GAMES, games as DAILY_GAMES, validateAttempt, transition } from './attempts.js';
+import { TOP_SIZE, boardRank, dailyBoardId, dailyBoardSeconds, recentBoardIds, seedTop, topEntry, withTopEntry } from './dailyBoard.js';
 import { applyEvent, cleanNickname, gauntletDay, gauntletOpensAt, GauntletError, isDay, recordAdvanceRun } from './gauntlet.js';
 import { dailyPeppers, gauntletPeppers, gauntletRunPeppers, pepperWeek } from './peppers.js';
 import { buildStats, fitStats, parseAttemptId, withLiveDay } from './adminStats.js';
@@ -42,14 +42,29 @@ export const recordPuzzleAttempt = onCall({ region: 'us-central1', maxInstances:
     const change = transition(previous.exists ? previous.data() : null, data);
     if (!change) return;
     const nickname = player.exists ? player.get('nickname') : null;
+    const boardSeconds = dailyBoardSeconds(data, change.wins === 1, Date.now());
+    // The board's saved top list (read before any writes, as transactions
+    // require). Boards from before top lists get one built from their entries.
+    const boardRef = db.doc(`dailyBoard/${dailyBoardId(data.game, data.date)}`);
+    const assist = ASSIST_GAMES.includes(data.game);
+    let top = null;
+    if (boardSeconds !== null && nickname) {
+      const board = await transaction.get(boardRef);
+      top = board.exists && Array.isArray(board.get('top')) ? board.get('top') : null;
+      if (!top) {
+        const older = await transaction.get(boardRef.collection('entries').orderBy('seconds').limit(TOP_SIZE * 3));
+        top = seedTop(older.docs.map(item => ({ uid: item.id, data: item.data() })), assist);
+      }
+    }
     // Solving today's daily puzzle earns its chili rating in peppers...
     addPeppers(transaction, db, request.auth.uid, dailyPeppers(data, change.wins === 1, Date.now()), nickname);
     // ...and puts the solve time on that puzzle's fastest-times board.
-    const boardSeconds = dailyBoardSeconds(data, change.wins === 1, Date.now());
-    if (boardSeconds !== null) transaction.set(db.doc(`dailyBoard/${dailyBoardId(data.game, data.date)}/entries/${request.auth.uid}`), {
-      seconds: boardSeconds, rank: boardRank(data.assists, boardSeconds), nickname: nickname || null, finishedAt: FieldValue.serverTimestamp(),
-      ...(Number.isInteger(data.assists) ? { assists: data.assists } : {}),
-    });
+    if (boardSeconds !== null) {
+      const entry = { seconds: boardSeconds, rank: boardRank(data.assists, boardSeconds), nickname: nickname || null, finishedAt: FieldValue.serverTimestamp(),
+        ...(Number.isInteger(data.assists) ? { assists: data.assists } : {}) };
+      transaction.set(boardRef.collection('entries').doc(request.auth.uid), entry);
+      if (top) transaction.set(boardRef, { top: withTopEntry(top, topEntry(request.auth.uid, entry), assist) }, { merge: true });
+    }
     transaction.set(attemptRef, { ...change.attempt, updatedAt: FieldValue.serverTimestamp() });
     // Signed-in players keep their daily results on their account, so streaks
     // follow them to other devices.
@@ -192,7 +207,31 @@ export const setNickname = onCall({ region: 'us-central1', maxInstances: 10 }, a
   const batch = db.batch();
   boardSnaps.forEach(snap => { if (snap.exists) batch.update(snap.ref, { nickname: cleaned.nickname }); });
   await batch.commit();
+  // ...and in those boards' saved top lists.
+  for (const snap of boardSnaps.filter(item => item.exists)) {
+    const boardRef = snap.ref.parent.parent;
+    const game = boardRef.id.slice(0, -11); // {game}_{YYYY-MM-DD}
+    await db.runTransaction(async transaction => {
+      const board = await transaction.get(boardRef);
+      if (!board.exists || !Array.isArray(board.get('top'))) return;
+      transaction.update(boardRef, { top: withTopEntry(board.get('top'), topEntry(uid, { ...snap.data(), nickname: cleaned.nickname }), ASSIST_GAMES.includes(game)) });
+    }).catch(error => console.error('Top list rename failed', boardRef.id, error));
+  }
   return { nickname: cleaned.nickname };
+});
+
+// ----- Pepper board summary -----
+// The home page's pepper board reads one document, pepperWeeks/{week}
+// { top: [{ uid, nickname, peppers }] }, rebuilt here every 15 minutes, instead
+// of reading every player's record on every visit.
+export const PEPPER_TOP_SIZE = 20;
+export const refreshPepperBoard = onSchedule({ schedule: 'every 15 minutes', region: 'us-central1' }, async () => {
+  const db = getFirestore();
+  const week = pepperWeek(Date.now());
+  const snap = await db.collection(`pepperWeeks/${week}/players`).orderBy('peppers', 'desc').limit(PEPPER_TOP_SIZE + 15).get();
+  const top = snap.docs.map(item => ({ uid: item.id, nickname: item.get('nickname') || null, peppers: item.get('peppers') || 0 }))
+    .filter(entry => entry.nickname && entry.peppers > 0).slice(0, PEPPER_TOP_SIZE);
+  await db.doc(`pepperWeeks/${week}`).set({ top, updatedAt: FieldValue.serverTimestamp() });
 });
 
 // ----- Creator accounts (/admin/creators) -----

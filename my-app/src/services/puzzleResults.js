@@ -8,11 +8,20 @@ import { readLocal, writeLocal } from '../utils/dailyStats.js';
 export const puzzleLoggingEnabled = firebaseConfigured && import.meta.env.VITE_PUZZLE_RESULTS_ENABLED === 'true';
 export const puzzleResultId = (game, date, mode) => `v1_${game}_${date}_${mode}`;
 let signingIn;
-export async function readPuzzleRate(game, date, mode) {
+// Kept for a few minutes per page visit, so moving between pages doesn't read
+// it again; `fresh` reads it anyway (after your own result is sent).
+const rateCache = new Map();
+const RATE_CACHE_MS = 3 * 60 * 1000;
+export async function readPuzzleRate(game, date, mode, { fresh = false } = {}) {
   if (!puzzleLoggingEnabled) throw new Error('Community results are not enabled');
+  const id = puzzleResultId(game, date, mode);
+  const cached = rateCache.get(id);
+  if (!fresh && cached && Date.now() - cached.at < RATE_CACHE_MS) return cached.value;
   const { db } = firebaseServices();
-  const result = await getDocFromServer(doc(db, 'puzzleRates', puzzleResultId(game, date, mode)));
-  return result.exists() ? result.data() : null;
+  const result = await getDocFromServer(doc(db, 'puzzleRates', id));
+  const value = result.exists() ? result.data() : null;
+  rateCache.set(id, { at: Date.now(), value });
+  return value;
 }
 
 // Every daily and archive counter document for one game (used by the hidden
@@ -51,7 +60,12 @@ export async function sendPuzzleResult(game, date, mode, status, seconds, extra 
     if (!signingIn) signingIn = signInAnonymously(auth).finally(() => { signingIn = null; });
     await signingIn;
   }
+  // Each result is sent once per player: revisiting a puzzle you've already
+  // reported doesn't send it (and make the server read records) again.
+  const sentKey = `skeeter:sent-result:${auth.currentUser.uid}:${puzzleResultId(game, date, mode)}`;
+  if (readLocal(sentKey, null) === payload.status) return 'unchanged';
   await httpsCallable(getFunctions(undefined, 'us-central1'), 'recordPuzzleAttempt')(payload);
+  writeLocal(sentKey, payload.status);
   // Keep the first result as a local deduplication/outbox record. The server
   // also deduplicates transactionally by authenticated player and puzzle.
   return true;

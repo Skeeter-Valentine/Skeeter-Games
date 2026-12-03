@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { firebaseServices } from '../services/firebase.js';
 import { boardEnabled } from '../services/gauntletBoard.js';
 import { pepperWeek } from '../gauntlet/gauntlet.js';
@@ -41,8 +41,14 @@ async function readPepperBoard() {
     const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
     if (cached?.week === week && Date.now() - cached.at < CACHE_MS) return cached.list;
   } catch { /* no storage: read below */ }
-  const snapshot = await getDocs(query(collection(firebaseServices().db, 'pepperWeeks', week, 'players'), orderBy('peppers', 'desc'), limit(30)));
-  const list = snapshot.docs.map(item => ({ uid: item.id, ...item.data() })).filter(entry => entry.nickname && entry.peppers > 0);
+  // The server saves the week's top list on the week's document every 15
+  // minutes (one read); a week without one yet is read the long way.
+  const summary = await getDoc(doc(firebaseServices().db, 'pepperWeeks', week));
+  let list = summary.exists() && Array.isArray(summary.data().top) ? summary.data().top : null;
+  if (!list) {
+    const snapshot = await getDocs(query(collection(firebaseServices().db, 'pepperWeeks', week, 'players'), orderBy('peppers', 'desc'), limit(30)));
+    list = snapshot.docs.map(item => ({ uid: item.id, ...item.data() })).filter(entry => entry.nickname && entry.peppers > 0);
+  }
   try { localStorage.setItem(cacheKey, JSON.stringify({ week, at: Date.now(), list })); } catch { /* storage full or blocked */ }
   return list;
 }
