@@ -223,7 +223,8 @@ export const findPlayers = onCall({ region: 'us-central1', maxInstances: 5 }, as
 // ----- Owner statistics (/admin/stats) -----
 // A full count reads every player record, puzzle attempt, gauntlet run and
 // puzzle total (one read each, well over the free daily reads), so it runs
-// once a night and is saved in adminPrivate/stats. Opening the page reads the
+// once a week (with the puzzles-per-day chart topped up nightly) and is saved
+// in adminPrivate/stats. Opening the page reads the
 // saved copy plus today's puzzle totals (a few dozen reads) for a live "today"
 // on the puzzles-per-day chart. { recount: true } does a full count now.
 const STATS_DOC = 'adminPrivate/stats';
@@ -238,8 +239,18 @@ async function playsOn(db, date) {
   return snap.docs.reduce((sum, doc) => sum + (doc.get('starts') || 0), 0);
 }
 
-export const nightlyStats = onSchedule({ schedule: '15 0 * * *', timeZone: 'Etc/UTC', region: 'us-central1', timeoutSeconds: 300, memory: '1GiB' },
-  async () => { await countAndSaveStats(getFirestore()); });
+// Every night: add the finished day to the saved puzzles-per-day chart (a few
+// dozen reads). Monday nights: the full recount of everything (about 100,000
+// reads, two days of the free allowance), so it runs weekly, not nightly.
+export const nightlyStats = onSchedule({ schedule: '15 0 * * *', timeZone: 'Etc/UTC', region: 'us-central1', timeoutSeconds: 300, memory: '1GiB' }, async () => {
+  const db = getFirestore();
+  const now = new Date();
+  const saved = await db.doc(STATS_DOC).get();
+  if (now.getUTCDay() === 1 || !saved.exists) { await countAndSaveStats(db); return; }
+  const yesterday = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
+  const stats = withLiveDay(JSON.parse(saved.get('json')), yesterday, await playsOn(db, yesterday));
+  await db.doc(STATS_DOC).set({ json: fitStats(stats), computedAt: saved.get('computedAt'), chartThrough: yesterday });
+});
 
 export const adminStats = onCall({ region: 'us-central1', maxInstances: 2, timeoutSeconds: 300, memory: '1GiB' }, async request => {
   if (!request.auth || !OWNER_UIDS.includes(request.auth.uid)) throw new HttpsError('permission-denied', 'Owner only.');
