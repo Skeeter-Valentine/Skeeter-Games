@@ -4,6 +4,7 @@ import { pages, pageFor, gamePages, privatePageFor } from './pages.js';
 import InfoContent from '../pages/info/InfoContent.jsx';
 import AdSlot from '../ads/AdSlot.jsx';
 import { GAUNTLET_START } from '../gauntlet/gauntlet.js';
+import { strategyGuides } from './strategy.js';
 import './seo.css';
 
 // `ad` is an optional ad slot placed after the example. The prerender script
@@ -21,6 +22,10 @@ export function Guide({ page, ad = null }) {
     <p>{page.description}</p>
     {page.rules && <><h3>How to play</h3><ol>{page.rules.map(rule => <li key={rule}>{rule}</li>)}</ol><h3>A quick example</h3><p>{page.example}</p></>}
     {ad}
+    {strategyGuides[page.path.slice(1)]?.map(([heading, paragraphs]) => <div className="guide-section" key={heading}>
+      <h3>{heading}</h3>
+      {paragraphs.map(paragraph => <p key={paragraph.slice(0, 40)}>{paragraph}</p>)}
+    </div>)}
     {explore}
   </section>;
 }

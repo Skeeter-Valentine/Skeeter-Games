@@ -43,8 +43,8 @@ async function readPepperBoard() {
   } catch { /* no storage: read below */ }
   // The server saves the week's top list on the week's document every 15
   // minutes (one read); a week without one yet is read the long way.
-  const summary = await getDoc(doc(firebaseServices().db, 'pepperWeeks', week));
-  let list = summary.exists() && Array.isArray(summary.data().top) ? summary.data().top : null;
+  const summary = await getDoc(doc(firebaseServices().db, 'pepperWeeks', week)).catch(() => null);
+  let list = summary?.exists() && Array.isArray(summary.data().top) ? summary.data().top : null;
   if (!list) {
     const snapshot = await getDocs(query(collection(firebaseServices().db, 'pepperWeeks', week, 'players'), orderBy('peppers', 'desc'), limit(30)));
     list = snapshot.docs.map(item => ({ uid: item.id, ...item.data() })).filter(entry => entry.nickname && entry.peppers > 0);

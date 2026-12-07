@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase-admin/app';
-import { getFirestore, FieldPath, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldPath, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -9,7 +9,7 @@ import { ASSIST_GAMES, games as DAILY_GAMES, validateAttempt, transition } from 
 import { TOP_SIZE, boardRank, dailyBoardId, dailyBoardSeconds, recentBoardIds, seedTop, topEntry, withTopEntry } from './dailyBoard.js';
 import { applyEvent, cleanNickname, gauntletDay, gauntletOpensAt, GauntletError, isDay, recordAdvanceRun } from './gauntlet.js';
 import { dailyPeppers, gauntletPeppers, gauntletRunPeppers, pepperWeek } from './peppers.js';
-import { buildStats, fitStats, parseAttemptId, withLiveDay } from './adminStats.js';
+import { TALLY_SHARDS, addAttempts, addRuns, emptyTally, fitStats, joinTally, parseAttemptId, splitTally, statsFromTally, withLiveDay } from './adminStats.js';
 import { creatorInvited, featuredCreator, guestFromRun, guestRecord, playerSearch, playerSummary } from './creators.js';
 import { dailyHistoryUpdate, gauntletHistoryUpdate, signedIn } from './history.js';
 import { EplError, FOOTBALL_DATA_URL, SEASON, buildBoard, checkPicks, cleanName, fixtureFromApi, newInviteCode, resolveImport } from './eplPool.js';
@@ -260,43 +260,110 @@ export const findPlayers = onCall({ region: 'us-central1', maxInstances: 5 }, as
 });
 
 // ----- Owner statistics (/admin/stats) -----
-// A full count reads every player record, puzzle attempt, gauntlet run and
-// puzzle total (one read each, well over the free daily reads), so it runs
-// once a week (with the puzzles-per-day chart topped up nightly) and is saved
-// in adminPrivate/stats. Opening the page reads the
-// saved copy plus today's puzzle totals (a few dozen reads) for a live "today"
-// on the puzzles-per-day chart. { recount: true } does a full count now.
+// The page reads a saved copy (adminPrivate/stats) plus today's puzzle totals
+// (a few dozen reads) for a live "today" on the puzzles-per-day chart.
+//
+// The saved copy is built from running totals (adminPrivate/tally, see
+// functions/adminStats.js) instead of re-reading every puzzle attempt ever
+// recorded: once a week the server reads only the attempts and gauntlet runs
+// changed since the last top-up and adds them in. The very first top-up reads
+// everything once to start the totals. Each night the finished day is added to
+// the puzzles-per-day chart. { recount: true } tops up and rebuilds now.
 const STATS_DOC = 'adminPrivate/stats';
-async function countAndSaveStats(db) {
-  const stats = await readStats();
-  const computedAt = Date.now();
-  await db.doc(STATS_DOC).set({ json: fitStats(stats), computedAt });
-  return { stats, computedAt };
+const TALLY_DOC = 'adminPrivate/tally';
+const tallyShardDoc = index => `adminPrivate/tally-${String(index).padStart(2, '0')}`;
+const RATE_DAYS = 63; // puzzle totals read for trends (8 weeks) and the 30-day chart
+const daysAgo = days => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+
+async function loadTally(db) {
+  const meta = await db.doc(TALLY_DOC).get();
+  if (!meta.exists) return null;
+  const shards = await db.getAll(...Array.from({ length: TALLY_SHARDS }, (_, index) => db.doc(tallyShardDoc(index))));
+  return joinTally(meta.data(), shards.map(shard => (shard.exists ? JSON.parse(shard.get('json')) : {})));
 }
+
+async function saveTally(db, tally) {
+  const { meta, shards } = splitTally(tally);
+  const batch = db.batch();
+  batch.set(db.doc(TALLY_DOC), meta);
+  shards.forEach((players, index) => batch.set(db.doc(tallyShardDoc(index)), { json: JSON.stringify(players) }));
+  await batch.commit();
+}
+
+// Adds the attempts and gauntlet runs changed since the last top-up.
+async function topUpTally(db, tally) {
+  const first = !tally;
+  tally ??= emptyTally();
+  const started = Date.now();
+  // Weekly: attempts changed up to a minute ago (anything later is picked up
+  // next time). First time: everything.
+  const cutoff = first ? started : started - 60000;
+  let attempts = db.collectionGroup('players');
+  if (!first) attempts = attempts.where('updatedAt', '>', Timestamp.fromMillis(tally.through)).where('updatedAt', '<=', Timestamp.fromMillis(cutoff));
+  const snap = await attempts.select('status').get();
+  const changes = [];
+  for (const doc of snap.docs) {
+    const parent = doc.ref.parent.parent;
+    if (!parent || parent.parent.id !== 'puzzleAttempts') continue; // players/{uid} profiles
+    const puzzle = parseAttemptId(parent.id);
+    if (puzzle) changes.push({ uid: doc.id, ...puzzle, status: doc.get('status'), isNew: first || doc.createTime.toMillis() > tally.through });
+  }
+  addAttempts(tally, changes);
+  tally.through = cutoff;
+  // Gauntlet runs ({day}_{uid}) for days that are over, since the last top-up.
+  const yesterday = new Date(cutoff - 86400000).toISOString().slice(0, 10);
+  let runQuery = db.collection('gauntletRuns').where(FieldPath.documentId(), '<', `${yesterday}_`);
+  if (tally.runsThrough) runQuery = runQuery.where(FieldPath.documentId(), '>', `${tally.runsThrough}_`);
+  const runSnap = await runQuery.select('finishedAt').get();
+  const runs = runSnap.docs.map(doc => {
+    const split = doc.id.indexOf('_');
+    return { day: doc.id.slice(0, split), uid: doc.id.slice(split + 1), finished: !!doc.get('finishedAt') };
+  }).filter(run => /^\d{4}-\d{2}-\d{2}$/.test(run.day));
+  addRuns(tally, runs, yesterday);
+  console.log(`Stats top-up: ${changes.length} attempt changes, ${runs.length} gauntlet runs${first ? ' (first, full count)' : ''}`);
+  return tally;
+}
+
 async function playsOn(db, date) {
   const snap = await db.collection('puzzleRates').where('date', '==', date).select('starts').get();
   return snap.docs.reduce((sum, doc) => sum + (doc.get('starts') || 0), 0);
 }
 
+// Tops up the running totals and rebuilds the saved stats page data.
+async function updateStats(db) {
+  const tally = await topUpTally(db, await loadTally(db));
+  await saveTally(db, tally);
+  const [profiles, rateSnap] = await Promise.all([
+    db.collection('players').select('nickname').get(),
+    db.collection('puzzleRates').where('date', '>=', daysAgo(RATE_DAYS)).select('game', 'date', 'mode', 'starts', 'wins').get(),
+  ]);
+  const players = profiles.docs.map(doc => ({ uid: doc.id, nickname: doc.get('nickname') || null }));
+  const rates = rateSnap.docs.map(doc => ({ game: doc.get('game'), date: doc.get('date'), mode: doc.get('mode'), starts: doc.get('starts') || 0, wins: doc.get('wins') || 0 }))
+    .filter(rate => rate.game && /^\d{4}-\d{2}-\d{2}$/.test(rate.date));
+  const stats = statsFromTally({ tally, players, rates, today: new Date().toISOString().slice(0, 10) });
+  const computedAt = Date.now();
+  await db.doc(STATS_DOC).set({ json: fitStats(stats), computedAt });
+  return { stats, computedAt };
+}
+
 // Every night: add the finished day to the saved puzzles-per-day chart (a few
-// dozen reads). Monday nights: the full recount of everything (about 100,000
-// reads, two days of the free allowance), so it runs weekly, not nightly.
-export const nightlyStats = onSchedule({ schedule: '15 0 * * *', timeZone: 'Etc/UTC', region: 'us-central1', timeoutSeconds: 300, memory: '1GiB' }, async () => {
+// dozen reads). Monday nights: the weekly top-up of everything else.
+export const nightlyStats = onSchedule({ schedule: '15 0 * * *', timeZone: 'Etc/UTC', region: 'us-central1', timeoutSeconds: 540, memory: '1GiB' }, async () => {
   const db = getFirestore();
   const now = new Date();
   const saved = await db.doc(STATS_DOC).get();
-  if (now.getUTCDay() === 1 || !saved.exists) { await countAndSaveStats(db); return; }
+  if (now.getUTCDay() === 1 || !saved.exists) { await updateStats(db); return; }
   const yesterday = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
   const stats = withLiveDay(JSON.parse(saved.get('json')), yesterday, await playsOn(db, yesterday));
   await db.doc(STATS_DOC).set({ json: fitStats(stats), computedAt: saved.get('computedAt'), chartThrough: yesterday });
 });
 
-export const adminStats = onCall({ region: 'us-central1', maxInstances: 2, timeoutSeconds: 300, memory: '1GiB' }, async request => {
+export const adminStats = onCall({ region: 'us-central1', maxInstances: 2, timeoutSeconds: 540, memory: '1GiB' }, async request => {
   if (!request.auth || !OWNER_UIDS.includes(request.auth.uid)) throw new HttpsError('permission-denied', 'Owner only.');
   try {
     const db = getFirestore();
     const saved = request.data?.recount ? null : await db.doc(STATS_DOC).get();
-    const { stats, computedAt } = saved?.exists ? { stats: JSON.parse(saved.get('json')), computedAt: saved.get('computedAt') } : await countAndSaveStats(db);
+    const { stats, computedAt } = saved?.exists ? { stats: JSON.parse(saved.get('json')), computedAt: saved.get('computedAt') } : await updateStats(db);
     const today = new Date().toISOString().slice(0, 10);
     return { ...withLiveDay(stats, today, await playsOn(db, today)), computedAt };
   } catch (error) {
@@ -305,35 +372,6 @@ export const adminStats = onCall({ region: 'us-central1', maxInstances: 2, timeo
     throw new HttpsError('internal', `Stats failed: ${error?.message || error}`);
   }
 });
-
-async function readStats() {
-  const db = getFirestore();
-  // Only the fields the summary uses, which keeps memory low as records grow.
-  const [groups, runSnap, rateSnap] = await Promise.all([
-    db.collectionGroup('players').select('nickname', 'status').get(),
-    db.collection('gauntletRuns').select('finishedAt').get(),
-    db.collection('puzzleRates').select('game', 'date', 'mode', 'starts', 'wins').get(),
-  ]);
-  const players = [], attempts = [];
-  for (const doc of groups.docs) {
-    const parent = doc.ref.parent.parent;
-    if (!parent) { players.push({ uid: doc.id, nickname: doc.get('nickname') || null }); continue; }
-    if (parent.parent.id !== 'puzzleAttempts') continue;
-    const puzzle = parseAttemptId(parent.id);
-    if (puzzle) attempts.push({ uid: doc.id, ...puzzle, status: doc.get('status') });
-  }
-  const runs = runSnap.docs.map(doc => {
-    const split = doc.id.indexOf('_');
-    return { day: doc.id.slice(0, split), uid: doc.id.slice(split + 1), finished: !!doc.get('finishedAt') };
-  }).filter(run => /^\d{4}-\d{2}-\d{2}$/.test(run.day) && !run.day.startsWith('2099'));
-  const rates = rateSnap.docs.map(doc => ({ game: doc.get('game'), date: doc.get('date'), mode: doc.get('mode'), starts: doc.get('starts') || 0, wins: doc.get('wins') || 0 }))
-    .filter(rate => rate.game && /^\d{4}-\d{2}-\d{2}$/.test(rate.date));
-  const stats = buildStats({ players, attempts, runs, rates, today: new Date().toISOString().slice(0, 10) });
-  // Everyone with a nickname, plus the 200 most active players without one.
-  const named = stats.users.filter(user => user.nickname);
-  const unnamed = stats.users.filter(user => !user.nickname);
-  return { ...stats, users: [...named, ...unnamed.slice(0, 200)], unnamedTotal: unnamed.length };
-}
 
 // Credits peppers held back from advance gauntlet runs once their gauntlet
 // opens (4am Colorado time; this runs a minute later). Anything missed, for

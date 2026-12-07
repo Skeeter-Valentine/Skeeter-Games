@@ -19,8 +19,8 @@ async function readRecent() {
   return snapshot.docs.map(entry => ({ ...entry.data(), day: entry.id }));
 }
 async function readSummary() {
-  const snapshot = await getDoc(summaryRef());
-  if (!snapshot.exists() || !Array.isArray(snapshot.data().list)) return readRecent();
+  const snapshot = await getDoc(summaryRef()).catch(() => null);
+  if (!snapshot?.exists() || !Array.isArray(snapshot.data().list)) return readRecent();
   const since = addDays(gauntletDay(), -7);
   return snapshot.data().list.filter(entry => entry.day >= since);
 }

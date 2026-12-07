@@ -148,9 +148,9 @@ export default function AdminStats() {
       </section>
 
       <h2>Puzzles played per day</h2>
-      <p className="admin-archive-note">Every daily and archive puzzle started, all players, last 30 days. Today is live and earlier days are added each night; everything else on this page is recounted weekly (last
+      <p className="admin-archive-note">Every daily and archive puzzle started, all players, last 30 days. Today is live and earlier days are added each night; everything else on this page is updated weekly from running totals (last
         {stats.computedAt ? ` ${new Date(stats.computedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ' Monday'}).{' '}
-        <button type="button" onClick={() => { if (window.confirm('Recount everything now? A full count uses about two days of free database reads.')) load(true); }}>Recount everything now</button></p>
+        <button type="button" onClick={() => { if (window.confirm('Update the totals now? This reads the activity since the last update (the very first update reads everything once).')) load(true); }}>Update totals now</button></p>
       <DailyChart days={stats.daily} />
 
       <h2>Game popularity</h2>

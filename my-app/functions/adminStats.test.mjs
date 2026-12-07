@@ -63,3 +63,34 @@ test('withLiveDay replaces or appends today and keeps the chart length', async (
   assert.ok(json.length <= 2000);
   assert.equal(JSON.parse(json).users[0].nickname, 'a');
 });
+
+test('running totals give the same player stats as a full count, a week at a time', async () => {
+  const { addAttempts, addRuns, emptyTally, statsFromTally, splitTally, joinTally } = await import('./adminStats.js');
+  const players = [{ uid: 'a', nickname: 'Ann' }, { uid: 'b', nickname: 'Bo' }];
+  const attempts = [
+    { uid: 'a', game: 'akari', date: '2026-10-14', mode: 'daily', status: 'won' },
+    { uid: 'a', game: 'akari', date: '2026-10-13', mode: 'daily', status: 'started' },
+    { uid: 'a', game: 'map', date: '2026-10-01', mode: 'archive', status: 'won' },
+    { uid: 'z', game: 'map', date: '2026-10-14', mode: 'daily', status: 'lost' },
+  ];
+  const runs = [{ uid: 'b', day: '2026-10-13', finished: true }];
+  const full = buildStats({ today: '2026-10-14', players, attempts, runs, rates: [] });
+  // Week 1: a's map win and akari start (still unfinished); week 2: the akari
+  // win (an old attempt changing), z's loss and a's new akari start.
+  let tally = emptyTally();
+  addAttempts(tally, [{ ...attempts[2], isNew: true }, { ...attempts[0], status: 'started', isNew: true }]);
+  addRuns(tally, runs, '2026-10-12');
+  const { meta, shards } = splitTally(JSON.parse(JSON.stringify(tally)));
+  tally = joinTally(meta, shards);
+  addAttempts(tally, [{ ...attempts[0], isNew: false }, { ...attempts[3], isNew: true }, { ...attempts[1], isNew: true }]);
+  addRuns(tally, runs, '2026-10-13');
+  addRuns(tally, runs, '2026-10-14'); // already counted: not again
+  const weekly = statsFromTally({ tally, players, rates: [], today: '2026-10-14' });
+  const pick = stats => stats.users.map(({ uid, nickname, plays, wins, lastPlayed, firstPlayed, gauntlets, gauntletsFinished, favorite, games }) =>
+    ({ uid, nickname, plays, wins, lastPlayed, firstPlayed, gauntlets, gauntletsFinished, favorite, games }));
+  assert.deepEqual(pick(weekly), pick(full));
+  assert.equal(weekly.summary.gauntlets, 1);
+  assert.equal(weekly.summary.active7, full.summary.active7);
+  const map = weekly.games.find(game => game.game === 'map');
+  assert.deepEqual([map.plays, map.wins, map.players, map.players7, map.archive], [2, 1, 2, 1, 1]);
+});

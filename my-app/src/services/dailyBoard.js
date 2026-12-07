@@ -32,8 +32,10 @@ export async function readDailyBoard(game, date, uid, size = DAILY_BOARD_SIZE) {
   const key = assist ? 'rank' : 'seconds';
   // Boards keep their top entries on the board document (one read; see
   // functions/dailyBoard.js). Older boards without that list are read below.
-  const board = await getDoc(doc(firebaseServices().db, 'dailyBoard', `${game}_${date}`));
-  const top = board.exists() ? board.data().top : null;
+  // (If that read fails, e.g. before the database rules allowing it are
+  // deployed, the board is read the long way instead.)
+  const board = await getDoc(doc(firebaseServices().db, 'dailyBoard', `${game}_${date}`)).catch(() => null);
+  const top = board?.exists() ? board.data().top : null;
   if (Array.isArray(top)) {
     let mine = null;
     // A shorter list holds everyone with a nickname, so you're only off it
